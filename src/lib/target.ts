@@ -1,0 +1,30 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { asc, eq, ne, or } from "drizzle-orm";
+import { getDb, t } from "@/db";
+import type { Viewer } from "@/lib/auth/current";
+import { canViewRecords } from "@/lib/access";
+
+/** Resolve whose attendance/leave a Me page shows: ?emp= for managers (their reports) and HR/admin (anyone). */
+export async function resolveTarget(v: Viewer, emp?: string) {
+  const id = Number(emp) || v.id;
+  if (!(await canViewRecords(v, id))) redirect("/?denied=1");
+  const db = await getDb();
+  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, id));
+  if (!e) redirect("/me/attendance");
+  const choices = v.isPeopleAdmin
+    ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName))
+    : v.isManager
+      ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(or(eq(t.employees.managerId, v.id), eq(t.employees.id, v.id))).orderBy(asc(t.employees.displayName))
+      : [];
+  return { emp: e, self: e.id === v.id, choices };
+}
+
+/** People this viewer may open in "View as": everyone for HR/admin, direct reports for managers. */
+export async function viewChoices(v: Viewer) {
+  if (!v.isPeopleAdmin && !v.isManager) return [];
+  const db = await getDb();
+  return v.isPeopleAdmin
+    ? db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName))
+    : db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(or(eq(t.employees.managerId, v.id), eq(t.employees.id, v.id))).orderBy(asc(t.employees.displayName));
+}

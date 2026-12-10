@@ -1,0 +1,400 @@
+import {
+  pgTable,
+  pgEnum,
+  text,
+  integer,
+  date,
+  timestamp,
+  jsonb,
+  serial,
+  uniqueIndex,
+  index,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+
+/* ─────────────── Enums ─────────────── */
+
+/** Access role. "Manager" is not a role: anyone with direct reports gets manager views. */
+export const roleEnum = pgEnum("role", ["employee", "hr", "admin"]);
+export const empStatusEnum = pgEnum("employee_status", ["onboarding", "probation", "active", "notice", "exited"]);
+export const employmentTypeEnum = pgEnum("employment_type", ["full_time", "intern", "contract", "consultant"]);
+export const inboxStatusEnum = pgEnum("inbox_status", ["pending", "done", "dismissed"]);
+
+/* ─────────────── Org structure ─────────────── */
+
+export const departments = pgTable("departments", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  parentId: integer("parent_id").references((): AnyPgColumn => departments.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("departments_name_parent").on(t.name, t.parentId)]);
+
+export const locations = pgTable("locations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  city: text("city"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/* ─────────────── Employee master ─────────────── */
+
+export const employees = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  /** Human-facing employee number, e.g. ZOI-0001. Every module keys on this, never on name. */
+  code: text("code").notNull().unique(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull().default(""),
+  displayName: text("display_name").notNull(),
+  /** Work email: the Google sign-in identity. Nullable until HR fills it in. */
+  email: text("email").unique(),
+  personalEmail: text("personal_email"),
+  phone: text("phone"),
+  designation: text("designation"),
+  departmentId: integer("department_id").references(() => departments.id),
+  locationId: integer("location_id").references(() => locations.id),
+  managerId: integer("manager_id").references((): AnyPgColumn => employees.id),
+  role: roleEnum("role").notNull().default("employee"),
+  status: empStatusEnum("status").notNull().default("active"),
+  employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+  dateOfJoining: date("date_of_joining"),
+  dateOfBirth: date("date_of_birth"),
+  exitDate: date("exit_date"),
+  gender: text("gender"),
+  /** User ID on the COSEC biometric system; COSEC sync matches on this. */
+  biometricId: text("biometric_id").unique(),
+  /** Free-form extras from imports (sheet row, legacy ids). Never shown raw to employees. */
+  meta: jsonb("meta").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("employees_manager").on(t.managerId),
+  index("employees_department").on(t.departmentId),
+]);
+
+/* ─────────────── Audit log ─────────────── */
+
+/** Append-only. Every write in every module records who did what to which record. */
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
+  actorId: integer("actor_id").references(() => employees.id),
+  actorLabel: text("actor_label").notNull(),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id"),
+  summary: text("summary").notNull(),
+  changes: jsonb("changes").$type<Record<string, { from: unknown; to: unknown }>>(),
+}, (t) => [index("audit_at").on(t.at), index("audit_entity").on(t.entity, t.entityId)]);
+
+/* ─────────────── Inbox ─────────────── */
+
+/**
+ * One queue for every module. A module creates an item when someone has to act
+ * (approve leave, finish an onboarding task, fill missing data) and closes it when done.
+ */
+export const inboxItems = pgTable("inbox_items", {
+  id: serial("id").primaryKey(),
+  /** Module + task kind, e.g. "people.missing_email", "leave.approval". */
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  /** Who must act. Null + role means "anyone with that role". */
+  assigneeId: integer("assignee_id").references(() => employees.id),
+  assigneeRole: roleEnum("assignee_role"),
+  /** Who or what the task is about. */
+  subjectId: integer("subject_id").references(() => employees.id),
+  link: text("link"),
+  status: inboxStatusEnum("status").notNull().default("pending"),
+  dedupeKey: text("dedupe_key").unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  closedById: integer("closed_by_id").references(() => employees.id),
+  closeNote: text("close_note"),
+}, (t) => [index("inbox_assignee").on(t.assigneeId, t.status), index("inbox_role").on(t.assigneeRole, t.status)]);
+
+/* ─────────────── Phase 2: Time & Leave ─────────────── */
+
+/** Org-wide settings (shift timings, weekly offs, web clock-in). One row per key. */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const holidays = pgTable("holidays", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull().unique(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * One row per employee per day that has any data. Status is not stored: it is derived from
+ * times + remark + holidays + leave requests (src/lib/attendance.ts), exactly like the Apps Script HRMS.
+ */
+export const attendanceDays = pgTable("attendance_days", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  date: date("date").notNull(),
+  firstIn: text("first_in"),
+  lastOut: text("last_out"),
+  /** [[HH:MM:SS, "IN"|"OUT", source]] */
+  punches: jsonb("punches").$type<[string, "IN" | "OUT", string][]>().default([]).notNull(),
+  /** Present, WFH, On Duty, Absent, Leave, Leave - First Half, Holiday, Cosec issue, or free text from the sheet. */
+  remark: text("remark"),
+  /** Regularization / admin comment. */
+  note: text("note"),
+  /** Where the last change came from: sheet | cosec | web | regularized | request. */
+  source: text("source").notNull().default("sheet"),
+  /** Admin-regularized days are never overwritten by COSEC sync. */
+  locked: integer("locked").notNull().default(0),
+  updatedById: integer("updated_by_id").references(() => employees.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("attendance_emp_date").on(t.employeeId, t.date), index("attendance_date").on(t.date)]);
+
+export const accrualEnum = pgEnum("accrual", ["monthly_upfront", "annual_fixed", "credits_only", "unlimited"]);
+
+export const leaveTypes = pgTable("leave_types", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  paid: integer("paid").notNull().default(1),
+  accrual: accrualEnum("accrual").notNull(),
+  /** monthly_upfront: days credited on the 1st (joining month prorated). annual_fixed: days per calendar year. */
+  quota: text("quota").notNull().default("0"),
+  /** Absent days (and leave marked directly on attendance) are deducted from this type. */
+  deductsAbsence: integer("deducts_absence").notNull().default(0),
+  /** Weekly offs / holidays inside the leave range count as leave. */
+  sandwich: integer("sandwich").notNull().default(1),
+  allowHalfDay: integer("allow_half_day").notNull().default(1),
+  allowNegative: integer("allow_negative").notNull().default(0),
+  /** 0 = recorded immediately (no approval). 1 = manager approves in the Inbox. */
+  requiresApproval: integer("requires_approval").notNull().default(0),
+  policy: text("policy"),
+  sort: integer("sort").notNull().default(0),
+  active: integer("active").notNull().default(1),
+});
+
+export type LeaveDay = { date: string; portion: number; half: "" | "First Half" | "Second Half"; off: "" | "Weekly off" | "Holiday" };
+
+export const leaveRequests = pgTable("leave_requests", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  leaveTypeId: integer("leave_type_id").notNull().references(() => leaveTypes.id),
+  fromDate: date("from_date").notNull(),
+  fromSession: text("from_session").notNull(),
+  toDate: date("to_date").notNull(),
+  toSession: text("to_session").notNull(),
+  days: text("days").notNull(),
+  dates: jsonb("dates").$type<LeaveDay[]>().notNull(),
+  note: text("note"),
+  /** recorded = counted, no approval needed. */
+  status: text("status").$type<"recorded" | "pending" | "approved" | "rejected" | "cancelled">().notNull(),
+  createdById: integer("created_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decidedById: integer("decided_by_id").references(() => employees.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  cancelledById: integer("cancelled_by_id").references(() => employees.id),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelNote: text("cancel_note"),
+  legacyId: text("legacy_id").unique(),
+}, (t) => [index("leave_emp").on(t.employeeId, t.status)]);
+
+/** Manual adjustments and comp-off credits (positive) or debits (negative). */
+export const leaveCredits = pgTable("leave_credits", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  leaveTypeId: integer("leave_type_id").notNull().references(() => leaveTypes.id),
+  days: text("days").notNull(),
+  effectiveOn: date("effective_on").notNull(),
+  expiresOn: date("expires_on"),
+  reason: text("reason").notNull(),
+  createdById: integer("created_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type AttendanceRequestKind = "regularize" | "wfh" | "on_duty" | "partial_day" | "comp_off";
+
+/** Employee requests that a manager/admin approves in the Inbox. */
+export const attendanceRequests = pgTable("attendance_requests", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  kind: text("kind").$type<AttendanceRequestKind>().notNull(),
+  fromDate: date("from_date").notNull(),
+  toDate: date("to_date").notNull(),
+  /** regularize: {firstIn,lastOut,status}; partial_day: {minutes, when}; comp_off: {portion} */
+  payload: jsonb("payload").$type<Record<string, string | number>>().default({}).notNull(),
+  reason: text("reason").notNull(),
+  status: text("status").$type<"pending" | "approved" | "rejected" | "cancelled">().notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decidedById: integer("decided_by_id").references(() => employees.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+}, (t) => [index("att_req_emp").on(t.employeeId, t.status)]);
+
+export type Employee = typeof employees.$inferSelect;
+export type Department = typeof departments.$inferSelect;
+export type Location = typeof locations.$inferSelect;
+export type InboxItem = typeof inboxItems.$inferSelect;
+export type AuditEntry = typeof auditLog.$inferSelect;
+export type AttendanceDay = typeof attendanceDays.$inferSelect;
+export type LeaveType = typeof leaveTypes.$inferSelect;
+export type LeaveRequest = typeof leaveRequests.$inferSelect;
+export type AttendanceRequest = typeof attendanceRequests.$inferSelect;
+export type Holiday = typeof holidays.$inferSelect;
+
+/* ─────────────── Files (small documents stored in Postgres, base64) ─────────────── */
+
+/** Policy PDFs, receipts, quick-link documents. Kept in the database so the app needs no separate blob store; capped at 4 MB per file. */
+export const files = pgTable("files", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(),
+  uploadedById: integer("uploaded_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/* ─────────────── Home: quick links + feed ─────────────── */
+
+/** link = any URL (new tab) · form = Google Form (opens inside the HRMS) · file = uploaded document. */
+export const quickLinks = pgTable("quick_links", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  kind: text("kind").$type<"link" | "form" | "file">().notNull(),
+  url: text("url"),
+  fileId: integer("file_id").references(() => files.id),
+  sort: integer("sort").notNull().default(0),
+  active: integer("active").notNull().default(1),
+  createdById: integer("created_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type PostKind = "post" | "poll" | "praise" | "announcement";
+export type PostPayload = { options?: string[]; closesOn?: string; to?: number[]; badge?: string; title?: string };
+
+/** Home feed. departmentId null = whole organisation. Announcements are admin-only and expire. */
+export const posts = pgTable("posts", {
+  id: serial("id").primaryKey(),
+  kind: text("kind").$type<PostKind>().notNull(),
+  authorId: integer("author_id").notNull().references(() => employees.id),
+  departmentId: integer("department_id").references(() => departments.id),
+  body: text("body").notNull(),
+  payload: jsonb("payload").$type<PostPayload>().default({}).notNull(),
+  expiresOn: date("expires_on"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, (t) => [index("posts_created").on(t.createdAt)]);
+
+export const postLikes = pgTable("post_likes", {
+  postId: integer("post_id").notNull().references(() => posts.id),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("post_likes_uniq").on(t.postId, t.employeeId)]);
+
+export const postComments = pgTable("post_comments", {
+  id: serial("id").primaryKey(),
+  postId: integer("post_id").notNull().references(() => posts.id),
+  authorId: integer("author_id").notNull().references(() => employees.id),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("post_comments_post").on(t.postId)]);
+
+export const pollVotes = pgTable("poll_votes", {
+  postId: integer("post_id").notNull().references(() => posts.id),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  option: integer("option").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("poll_votes_uniq").on(t.postId, t.employeeId)]);
+
+/* ─────────────── Org: documents & policies ─────────────── */
+
+export const documents = pgTable("documents", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("Policies"),
+  description: text("description"),
+  fileId: integer("file_id").notNull().references(() => files.id),
+  /** Employees must click "I have read this". */
+  requiresAck: integer("requires_ack").notNull().default(0),
+  active: integer("active").notNull().default(1),
+  publishedById: integer("published_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const documentAcks = pgTable("document_acks", {
+  documentId: integer("document_id").notNull().references(() => documents.id),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("document_acks_uniq").on(t.documentId, t.employeeId)]);
+
+/* ─────────────── Me: expense, travel, performance ─────────────── */
+
+export type ClaimStatus = "pending" | "approved" | "rejected" | "cancelled" | "paid";
+
+export const travelRequests = pgTable("travel_requests", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  purpose: text("purpose").notNull(),
+  fromCity: text("from_city").notNull(),
+  toCity: text("to_city").notNull(),
+  departDate: date("depart_date").notNull(),
+  returnDate: date("return_date").notNull(),
+  mode: text("mode").notNull(),
+  needsStay: integer("needs_stay").notNull().default(0),
+  advance: text("advance").notNull().default("0"),
+  notes: text("notes"),
+  status: text("status").$type<ClaimStatus>().notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decidedById: integer("decided_by_id").references(() => employees.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+}, (t) => [index("travel_emp").on(t.employeeId, t.status)]);
+
+export const expenseClaims = pgTable("expense_claims", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  category: text("category").notNull(),
+  title: text("title").notNull(),
+  amount: text("amount").notNull(),
+  expenseDate: date("expense_date").notNull(),
+  description: text("description"),
+  receiptFileId: integer("receipt_file_id").references(() => files.id),
+  travelId: integer("travel_id").references(() => travelRequests.id),
+  status: text("status").$type<ClaimStatus>().notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  decidedById: integer("decided_by_id").references(() => employees.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+}, (t) => [index("expense_emp").on(t.employeeId, t.status)]);
+
+export type GoalStatus = "not_started" | "on_track" | "at_risk" | "behind" | "done";
+
+export const goals = pgTable("goals", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  metric: text("metric"),
+  weight: integer("weight").notNull().default(0),
+  dueDate: date("due_date").notNull(),
+  progress: integer("progress").notNull().default(0),
+  status: text("status").$type<GoalStatus>().notNull().default("not_started"),
+  createdById: integer("created_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("goals_emp").on(t.employeeId)]);
+
+export const goalCheckins = pgTable("goal_checkins", {
+  id: serial("id").primaryKey(),
+  goalId: integer("goal_id").notNull().references(() => goals.id),
+  authorId: integer("author_id").notNull().references(() => employees.id),
+  progress: integer("progress").notNull(),
+  status: text("status").$type<GoalStatus>().notNull(),
+  note: text("note").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("goal_checkins_goal").on(t.goalId)]);

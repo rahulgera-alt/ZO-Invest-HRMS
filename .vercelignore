@@ -1,0 +1,9 @@
+# Never upload local secrets, the local database or build output
+.env*
+!.env.example
+.data
+.next
+node_modules
+.claude
+scripts/dev
+*.tsbuildinfo
