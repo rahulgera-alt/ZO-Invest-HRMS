@@ -4,11 +4,11 @@
  *
  *   npm.cmd run set-password -- you@example.com            local database (.data/pglite)
  *   npm.cmd run set-password -- you@example.com --prod     live database (reads .env.neon)
- *   add --admin to attach the email to the admin profile that has no email yet (first run)
+ *   add --admin to make the typed email the (only) admin's sign-in email
  */
 import { config } from "dotenv";
 import { createInterface } from "node:readline";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const args = process.argv.slice(2);
 const prod = args.includes("--prod");
@@ -43,8 +43,11 @@ async function main() {
 
   let [emp] = await db.select().from(t.employees).where(sql`lower(${t.employees.email}) = ${email}`);
   if (!emp && attachAdmin) {
-    [emp] = await db.update(t.employees).set({ email, updatedAt: new Date() })
-      .where(and(eq(t.employees.role, "admin"), isNull(t.employees.email))).returning();
+    // Use the typed email as the admin's sign-in email (only when there is exactly one admin).
+    const admins = await db.select({ id: t.employees.id }).from(t.employees).where(eq(t.employees.role, "admin"));
+    if (admins.length !== 1) throw new Error(`Found ${admins.length} admins; set the email on the right profile first.`);
+    [emp] = await db.update(t.employees).set({ email, updatedAt: new Date() }).where(eq(t.employees.id, admins[0].id)).returning();
+    console.log(`Sign-in email for ${emp.displayName} is now ${email}.`);
   }
   if (!emp) throw new Error(`No employee has the email ${email}. Add it to their profile first${attachAdmin ? "" : ", or use --admin for the first admin"}.`);
 
