@@ -7,9 +7,9 @@ export function googleConfigured() {
 
 export function googleClient(origin: string) {
   return new Google(
-    process.env.GOOGLE_CLIENT_ID!,
-    process.env.GOOGLE_CLIENT_SECRET!,
-    `${process.env.APP_URL || origin}/api/auth/google/callback`,
+    (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
+    (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
+    `${(process.env.APP_URL || origin).trim().replace(/\/$/, "")}/api/auth/google/callback`,
   );
 }
 
