@@ -18,15 +18,15 @@ import { WelcomeArt } from "@/components/time/status";
 export const metadata = { title: "Home" };
 
 /** Small ring with "N Days" in the middle (Keka "Leave Balances" card). */
-function Ring({ avail, total, color }: { avail: number | null; total: number; color: string }) {
-  const r = 24, c = 2 * Math.PI * r;
+function Ring({ avail, total }: { avail: number | null; total: number }) {
+  const r = 27, c = 2 * Math.PI * r;
   const p = avail == null ? 1 : total > 0 ? Math.max(0, Math.min(1, avail / total)) : avail > 0 ? 1 : 0;
   return (
-    <svg width="60" height="60" viewBox="0 0 60 60" aria-hidden>
-      <circle cx="30" cy="30" r={r} fill="none" stroke="var(--line2)" strokeWidth="4" />
-      <circle cx="30" cy="30" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 30 30)" strokeLinecap="round" />
-      <text x="30" y="28" textAnchor="middle" fontSize="10" fill="currentColor">{avail == null ? "∞" : n2(avail)}</text>
-      <text x="30" y="40" textAnchor="middle" fontSize="8.5" fill="currentColor">Days</text>
+    <svg width="66" height="66" viewBox="0 0 66 66" aria-hidden>
+      <circle cx="33" cy="33" r={r} fill="none" stroke="#cdeef1" strokeWidth="6" />
+      {p > 0 ? <circle cx="33" cy="33" r={r} fill="none" stroke="#56c0cc" strokeWidth="6" strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 33 33)" /> : null}
+      <text x="33" y="31" textAnchor="middle" fontSize="11" fill="currentColor">{avail == null ? "∞" : n2(avail)}</text>
+      <text x="33" y="44" textAnchor="middle" fontSize="9.5" fill="currentColor">Days</text>
     </svg>
   );
 }
@@ -56,8 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     : todayRow?.kind === "woff" ? ["Weekly off"]
     : ["No time entries logged yet"];
   const shift = `${t12(settings.shiftStart).replace(":00 ", " ")} – ${t12(settings.shiftEnd).replace(":00 ", " ")}`;
-  const COLORS = ["#4fc3c9", "#8f85d6", "#e8a37a", "#6fbf73"];
-  const rings = lv.balances.filter((b) => b.type.active).slice(0, 4);
+  const rings = lv.balances.filter((b) => b.type.active && b.type.code !== "CO").slice(0, 3);
   const mapCel = <T extends { id: number; name: string; days: number }>(xs: T[], date: (x: T) => string | null, years?: (x: T) => number) =>
     xs.map((x) => ({ id: x.id, name: x.name, days: x.days, date: date(x) ?? "", years: years?.(x) }));
 
@@ -75,9 +74,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             <div className="card lbal">
               <h4>Leave Balances</h4>
               <div className="lbal-row">
-                {rings.map((b, i) => (
+                {rings.map((b) => (
                   <Link key={b.type.id} href="/me/leave" className="lbal-i" data-tip={`${b.type.name}: ${Number.isFinite(b.available) ? `${n2(b.available)} available` : `no limit, ${n2(b.consumed)} taken this year`}`}>
-                    <Ring avail={b.type.accrual === "unlimited" ? null : b.available} total={b.type.accrual === "monthly_upfront" ? Math.max(b.accrued, 1) : Number(b.type.quota) || Math.max(b.available ?? 0, 1)} color={COLORS[i % COLORS.length]} />
+                    <Ring avail={b.type.accrual === "unlimited" ? null : b.available} total={b.type.accrual === "monthly_upfront" ? Math.max(b.accrued, 1) : Number(b.type.quota) || Math.max(b.available ?? 0, 1)} />
                     <span>{b.type.name}</span>
                   </Link>
                 ))}

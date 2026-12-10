@@ -741,12 +741,12 @@ a.person:hover b{color:var(--pri)}
 .form-frame{width:100%;height:min(70vh,640px);border:0;display:block;background:#fff}
 .lbal{padding:16px 16px 12px}
 .lbal h4{margin:0 0 14px;font-size:13.5px;font-weight:400}
-.lbal-row{display:flex;align-items:center;gap:6px}
-.lbal-i{display:flex;flex-direction:column;align-items:center;gap:6px;width:84px;color:var(--text);text-decoration:none}
-.lbal-i span{font-size:9.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:84px}
+.lbal-row{display:flex;align-items:center;gap:14px}
+.lbal-i{display:flex;flex-direction:column;align-items:center;gap:8px;width:86px;color:var(--text);text-decoration:none}
+.lbal-i span{font-size:10px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
 .lbal-i:hover svg{transform:scale(1.05)}
 .lbal-i svg{transition:transform .15s}
-.lbal-acts{display:flex;flex-direction:column;gap:8px;margin-left:auto;font-size:12.5px}
+.lbal-acts{display:flex;flex-direction:column;gap:6px;margin-left:auto;align-self:flex-start;padding-top:12px;font-size:12.5px;white-space:nowrap}
 .lbal-acts a,.linkbtn{color:var(--pri);text-decoration:none;background:none;border:0;padding:0;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
 .lbal-acts a:hover,.linkbtn:hover{text-decoration:underline}
 .feed{gap:20px}
@@ -795,7 +795,7 @@ a.person:hover b{color:var(--pri)}
 .cel-empty{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--muted);padding:4px 0 6px}
 .cel-people{display:flex;flex-wrap:wrap;gap:16px}
 .cel-p{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;text-align:center;text-decoration:none;color:var(--text)}
-.cel-p b{font-weight:400;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:84px}
+.cel-p b{font-weight:400;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
 .cel-p small{font-size:10.5px;color:var(--muted)}
 .feed-empty{padding:28px;text-align:center;color:var(--muted);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .feed-empty span{font-size:26px}
