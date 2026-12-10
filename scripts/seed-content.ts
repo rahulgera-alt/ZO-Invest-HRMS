@@ -161,9 +161,7 @@ async function main() {
     const links: (typeof t.quickLinks.$inferInsert)[] = [
       { title: "Employee Referral", kind: "form", url: "https://docs.google.com/forms/d/e/REPLACE_WITH_YOUR_FORM/viewform", sort: 1 },
       { title: "Finance Queries Helpdesk", kind: "link", url: "mailto:finance@example.com?subject=Finance%20query", sort: 2 },
-      { title: "Apply Leave", kind: "link", url: "/me/leave", sort: 3 },
       { title: "Company Policies", kind: "link", url: "/org/documents", sort: 4 },
-      { title: "Feedback Box", kind: "form", url: "https://docs.google.com/forms/d/e/REPLACE_WITH_YOUR_FORM/viewform", sort: 5 },
       ...(coc ? [{ title: "Code of Conduct", kind: "file" as const, fileId: coc.fileId, sort: 6 }] : []),
     ];
     for (const l of links) await db.insert(t.quickLinks).values({ ...l, createdById: by });
