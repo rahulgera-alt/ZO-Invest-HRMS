@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { asc, eq, ne, or } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import type { Viewer } from "@/lib/auth/current";
@@ -7,7 +8,12 @@ import { canViewRecords } from "@/lib/access";
 
 /** Resolve whose attendance/leave a Me page shows: ?emp= for managers (their reports) and HR/admin (anyone). */
 export async function resolveTarget(v: Viewer, emp?: string) {
-  const id = Number(emp) || v.id;
+  let id = Number(emp) || v.id;
+  if (!Number(emp)) {
+    // "View as" choice remembered in a cookie, so it sticks across Home and the Me pages.
+    const remembered = await viewAsCookie();
+    if (remembered && (await canViewRecords(v, remembered))) id = remembered;
+  }
   if (!(await canViewRecords(v, id))) redirect("/?denied=1");
   const db = await getDb();
   const [e] = await db.select().from(t.employees).where(eq(t.employees.id, id));
@@ -18,6 +24,11 @@ export async function resolveTarget(v: Viewer, emp?: string) {
       ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(or(eq(t.employees.managerId, v.id), eq(t.employees.id, v.id))).orderBy(asc(t.employees.displayName))
       : [];
   return { emp: e, self: e.id === v.id, choices };
+}
+
+export const VIEW_AS_COOKIE = "hrms_viewas";
+export async function viewAsCookie() {
+  return Number((await cookies()).get(VIEW_AS_COOKIE)?.value) || null;
 }
 
 /** People this viewer may open in "View as": everyone for HR/admin, direct reports for managers. */

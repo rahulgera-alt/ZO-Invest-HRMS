@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireViewer } from "@/lib/auth/current";
 import { pendingCount } from "@/lib/inbox";
-import { viewChoices } from "@/lib/target";
+import { viewChoices, viewAsCookie } from "@/lib/target";
 import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav";
 import { Toaster } from "@/components/toast";
 import { ROLES } from "@/components/ui";
@@ -11,7 +11,8 @@ import { signOut } from "@/app/actions/auth";
 /** Same shell as the Apps Script HRMS: dark 84px sidebar, 58px top bar with uppercase tabs, View as, avatar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await requireViewer();
-  const [inbox, choices] = await Promise.all([pendingCount(v), viewChoices(v)]);
+  const [inbox, choices, remembered] = await Promise.all([pendingCount(v), viewChoices(v), viewAsCookie()]);
+  const current = remembered && choices.some((c) => c.id === remembered) ? remembered : null;
   const role = [ROLES[v.role], v.isManager ? "Manager" : ""].filter(Boolean).join(" · ");
   return (
     <div className="app">
@@ -30,7 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="sp" />
           {v.via === "dev" ? <span className="pill warn hide-sm" data-tip="Signed in without a password on a local dev server">Dev sign-in</span> : null}
           <Suspense fallback={null}>
-            <ViewAs choices={choices} myId={v.id} />
+            <ViewAs choices={choices} myId={v.id} current={current} />
           </Suspense>
           <MeMenu name={v.name} role={role} id={v.id} signOut={signOut} />
         </header>

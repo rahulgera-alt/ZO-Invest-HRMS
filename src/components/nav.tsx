@@ -83,21 +83,34 @@ export function TopTabs({ isManager, isAdmin }: { isManager: boolean; isAdmin: b
   );
 }
 
+/** Remember the "View as" person for 12 hours (cleared by "My dashboard" or Exit preview). */
+export function setViewAs(id: number | null) {
+  document.cookie = id ? `hrms_viewas=${id}; path=/; max-age=43200; samesite=lax` : "hrms_viewas=; path=/; max-age=0; samesite=lax";
+}
+
+/** Exit preview: forget the "View as" person and show your own page again. */
+export function ExitPreview() {
+  const router = useRouter();
+  const path = usePathname();
+  return <button type="button" className="btn-w" onClick={() => { setViewAs(null); router.push(path); router.refresh(); }}>Exit preview</button>;
+}
+
 /** "View as" pill: managers and HR open a report's Me pages (Apps Script #viewAs). */
-export function ViewAs({ choices, myId }: { choices: { id: number; name: string }[]; myId: number }) {
+export function ViewAs({ choices, myId, current }: { choices: { id: number; name: string }[]; myId: number; current: number | null }) {
   const path = usePathname();
   const sp = useSearchParams();
   const router = useRouter();
   if (choices.length < 2 || !(path === "/" || path.startsWith("/me"))) return null;
-  const emp = Number(sp.get("emp")) || myId;
+  const emp = Number(sp.get("emp")) || current || myId;
   const previewing = emp !== myId;
-  const tab = path.split("/")[2] || "attendance";
   return (
     <div className="viewas">
       {previewing ? "Previewing" : "View as"}
       <select aria-label="View as" value={previewing ? emp : ""} onChange={(e) => {
-        const id = e.target.value;
-        router.push(id && Number(id) !== myId ? `/me/${tab}?emp=${id}` : path === "/" ? "/" : `/me/${tab}`);
+        const id = Number(e.target.value);
+        setViewAs(id && id !== myId ? id : null);
+        router.push(path); // same page, now for the chosen person
+        router.refresh();
       }}>
         <option value="">My dashboard</option>
         {choices.filter((c) => c.id !== myId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

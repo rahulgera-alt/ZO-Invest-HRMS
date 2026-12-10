@@ -741,12 +741,12 @@ a.person:hover b{color:var(--pri)}
 .form-frame{width:100%;height:min(70vh,640px);border:0;display:block;background:#fff}
 .lbal{padding:16px 16px 12px}
 .lbal h4{margin:0 0 14px;font-size:13.5px;font-weight:400}
-.lbal-row{display:flex;align-items:center;gap:14px}
-.lbal-i{display:flex;flex-direction:column;align-items:center;gap:8px;width:86px;color:var(--text);text-decoration:none}
-.lbal-i span{font-size:10px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+.lbal-row{display:flex;align-items:center;gap:8px}
+.lbal-i{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1 1 0;min-width:0;color:var(--text);text-decoration:none}
+.lbal-i span{font-size:10px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .lbal-i:hover svg{transform:scale(1.05)}
 .lbal-i svg{transition:transform .15s}
-.lbal-acts{display:flex;flex-direction:column;gap:6px;margin-left:auto;align-self:flex-start;padding-top:12px;font-size:12.5px;white-space:nowrap}
+.lbal-acts{display:flex;flex-direction:column;gap:6px;flex:none;margin-left:6px;align-self:flex-start;padding-top:12px;font-size:12.5px;white-space:nowrap}
 .lbal-acts a,.linkbtn{color:var(--pri);text-decoration:none;background:none;border:0;padding:0;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
 .lbal-acts a:hover,.linkbtn:hover{text-decoration:underline}
 .feed{gap:20px}
@@ -795,7 +795,7 @@ a.person:hover b{color:var(--pri)}
 .cel-empty{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--muted);padding:4px 0 6px}
 .cel-people{display:flex;flex-wrap:wrap;gap:16px}
 .cel-p{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;text-align:center;text-decoration:none;color:var(--text)}
-.cel-p b{font-weight:400;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+.cel-p b{font-weight:400;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cel-p small{font-size:10.5px;color:var(--muted)}
 .feed-empty{padding:28px;text-align:center;color:var(--muted);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .feed-empty span{font-size:26px}
@@ -862,7 +862,11 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .od-fi{width:32px;height:32px;border-radius:50%;background:#4fc3c9;color:#fff;display:flex;align-items:center;justify-content:center}
 .od-t td{padding-top:16px;padding-bottom:16px}
 .od-t td a{color:var(--pri);text-decoration:none}.od-t td a:hover{text-decoration:underline}
-.od-d{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.od-t{table-layout:fixed}
+.od-t td{white-space:normal;overflow-wrap:anywhere}
+.od-t th{white-space:normal}
+.od-d{color:var(--muted)}
+.od-d span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:860px){.od{grid-template-columns:1fr}}
 .dv-page{display:flex;flex-direction:column;gap:12px}
 .dv-head{display:flex;align-items:center;gap:12px}

@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
 import { requireViewer } from "@/lib/auth/current";
 import { celebrations } from "@/lib/people";
 import { listInbox } from "@/lib/inbox";
-import { getDb, t } from "@/db";
 import { buildDays } from "@/lib/attendance";
 import { leaveView } from "@/lib/leave-view";
 import { activeColleagues, loadFeed, quickLinksFor } from "@/lib/feed";
@@ -14,6 +12,8 @@ import { QuickLinksTile } from "@/components/home/quick-links";
 import { Announcements, Celebrations, Composer, FeedTabs, PostList } from "@/components/home/feed";
 import { ApplyLeaveProvider, ApplyLeaveButton } from "@/components/time/apply-leave";
 import { WelcomeArt } from "@/components/time/status";
+import { PreviewBar } from "@/components/time/me-header";
+import { resolveTarget } from "@/lib/target";
 
 export const metadata = { title: "Home" };
 
@@ -31,13 +31,13 @@ function Ring({ avail, total }: { avail: number | null; total: number }) {
   );
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ denied?: string; feed?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ denied?: string; feed?: string; emp?: string }> }) {
   const v = await requireViewer();
   const sp = await searchParams;
   const scope = sp.feed === "dept" ? "dept" : "org";
-  const db = await getDb();
-  const [[me], tasks, cel, feed, links, colleagues] = await Promise.all([
-    db.select().from(t.employees).where(eq(t.employees.id, v.id)),
+  // "View as": Home shows the chosen person's time, leave and greeting; the feed and your inbox stay yours.
+  const { emp: me, self } = await resolveTarget(v, sp.emp);
+  const [tasks, cel, feed, links, colleagues] = await Promise.all([
     listInbox(v, "pending"),
     celebrations(),
     loadFeed(v, scope),
@@ -46,7 +46,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   ]);
   const lv = await leaveView(v, me);
   const { settings, today } = lv;
-  const [todayRow] = await buildDays(v.id, today, today);
+  const [todayRow] = await buildDays(me.id, today, today);
   const lastPunch = todayRow ? [...todayRow.punches].sort((a, b) => a[0].localeCompare(b[0])).at(-1) : undefined;
   const next: "IN" | "OUT" = lastPunch?.[1] === "IN" || (todayRow?.firstIn && !todayRow.lastOut) ? "OUT" : "IN";
   const meta = todayRow?.firstIn
@@ -64,11 +64,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     <ApplyLeaveProvider p={lv.apply}>
       {sp.denied ? <div className="alert bad">You don&apos;t have access to that page.</div> : null}
       <div className="home">
-        <div className="welcome"><WelcomeArt /><div><h2>Welcome {v.name}!</h2></div></div>
+        <PreviewBar name={me.displayName} self={self} admin={v.isPeopleAdmin} />
+        <div className="welcome"><WelcomeArt /><div><h2>Welcome {me.displayName}!</h2></div></div>
         <div className="grid-home">
           <div className="qa">
             <div className="qa-title">Quick Access {v.isPeopleAdmin ? <Link href="/admin/content" className="qa-gear" aria-label="Set up quick links and documents" data-tip="Set up quick links"><I.gear /></Link> : null}</div>
-            <TimeTile shift={shift} meta={meta} next={next} webClock={settings.webClockIn} />
+            <TimeTile shift={shift} meta={meta} next={next} webClock={settings.webClockIn && self} />
             <HolidayTile holidays={lv.holidays.map((h) => ({ date: h.date, name: h.name }))} today={today} />
             <QuickLinksTile links={links} manage={v.isPeopleAdmin} />
             <div className="card lbal">

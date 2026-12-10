@@ -48,8 +48,9 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         </aside>
         <section className="card od-main">
           <div className="od-title"><span className="od-fi"><Folder /></span>{q ? `Search results for “${sp.q}”` : cat ?? "No folders yet"}</div>
-          <div className="scroll-x">
+          <div>
             <table className="grid od-t">
+              <colgroup><col style={{ width: "30%" }} /><col />{q ? <col style={{ width: 120 }} /> : null}<col style={{ width: 150 }} /><col style={{ width: 80 }} /><col style={{ width: 112 }} /></colgroup>
               <thead><tr><th>Document title</th><th>Description</th>{q ? <th>Folder</th> : null}<th>Acknowledgement</th><th>Size</th><th>Last updated</th></tr></thead>
               <tbody>
                 {shown.map((d) => {
@@ -57,7 +58,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                   return (
                     <tr key={d.id}>
                       <td><Link href={`/org/documents/${d.id}`}>{d.title}</Link></td>
-                      <td className="od-d" title={d.description ?? ""}>{d.description}</td>
+                      <td className="od-d" title={d.description ?? ""}><span>{d.description}</span></td>
                       {q ? <td>{d.category}</td> : null}
                       <td>{d.requiresAck ? at ? <span className="pill Approved" data-tip={`On ${fD(at.toISOString().slice(0, 10))}`}>Acknowledged</span> : <span className="pill Pending">Required</span> : "No"}</td>
                       <td>{size.has(d.fileId) ? kb(size.get(d.fileId)!) : "—"}</td>
