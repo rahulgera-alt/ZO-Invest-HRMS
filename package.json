@@ -12,6 +12,7 @@
     "import:sheet": "tsx scripts/import-sheet.ts",
     "setup": "npm run db:migrate && npm run import:sheet && npm run import:attendance && npm run seed:content",
     "seed:content": "tsx scripts/seed-content.ts",
+    "set-password": "tsx scripts/set-password.ts",
     "import:attendance": "tsx scripts/import-attendance.ts",
     "deploy:build": "tsx scripts/bootstrap.ts && next build"
   },

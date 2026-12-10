@@ -11,7 +11,7 @@ function key() {
   return new TextEncoder().encode(s);
 }
 
-export type SessionPayload = { eid: number; via: "google" | "dev" };
+export type SessionPayload = { eid: number; via: "password" | "dev" };
 
 export async function createSession(p: SessionPayload) {
   const token = await new SignJWT({ ...p })
@@ -34,7 +34,7 @@ export async function readSession(): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     if (typeof payload.eid !== "number") return null;
-    return { eid: payload.eid, via: payload.via === "dev" ? "dev" : "google" };
+    return { eid: payload.eid, via: payload.via === "dev" ? "dev" : "password" };
   } catch {
     return null;
   }
@@ -44,7 +44,7 @@ export async function destroySession() {
   (await cookies()).delete(COOKIE);
 }
 
-/** Dev sign-in (pick an employee without Google) exists only on a local dev server. */
+/** Dev sign-in (pick an employee without a password) exists only on a local dev server. */
 export function devLoginEnabled() {
   return process.env.NODE_ENV === "development" && process.env.DEV_LOGIN === "true";
 }

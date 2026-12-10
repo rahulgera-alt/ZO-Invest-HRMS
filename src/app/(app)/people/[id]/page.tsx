@@ -4,6 +4,9 @@ import { requireViewer } from "@/lib/auth/current";
 import { getPerson, directReports, lookups, type PersonPrivate, type PersonFull } from "@/lib/people";
 import { updatePerson } from "@/app/actions/people";
 import { PersonForm } from "@/components/person-form";
+import { ChangePasswordForm, SetPasswordForm } from "@/components/password-forms";
+import { eq } from "drizzle-orm";
+import { getDb, t } from "@/db";
 import { Avatar, PersonLink, StatusTag, fmtDate, tenure, EMPLOYMENT_TYPES, ROLES } from "@/components/ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +25,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const priv = "phone" in p ? (p as PersonPrivate) : null;
   const full = "role" in p ? (p as PersonFull) : null;
   const reports = await directReports(v, p.id);
+  const [cred] = v.isPeopleAdmin || isSelf
+    ? await (await getDb()).select({ at: t.credentials.updatedAt, last: t.credentials.lastLoginAt }).from(t.credentials).where(eq(t.credentials.employeeId, p.id))
+    : [];
 
   return (
     <>
@@ -31,7 +37,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           <h2>{p.name} {isSelf ? <span className="pill pri" style={{ verticalAlign: 3 }}>You</span> : null}</h2>
           <div className="muted" style={{ marginTop: 2 }}>{p.designation || "No job title yet"} · {p.code}</div>
           <div className="meta">
-            {p.email ? <span>✉ {p.email}</span> : <span className="pill warn">No work email</span>}
+            {p.email ? <span>✉ {p.email}</span> : <span className="pill warn">No sign-in email</span>}
             {priv?.phone ? <span>☏ {priv.phone}</span> : null}
             {p.department ? <span>{p.department}</span> : null}
             {p.location ? <span>⌖ {p.location}</span> : null}
@@ -87,6 +93,20 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               </div>
             ) : <div className="empty small">No direct reports.</div>}
           </section>
+
+          {v.isPeopleAdmin ? (
+            <section className="card">
+              <div className="card-h"><h3>Sign-in</h3>{cred?.last ? <span className="faint small">Last signed in {fmtDate(cred.last.toISOString().slice(0, 10))}</span> : null}</div>
+              <SetPasswordForm id={p.id} hasPassword={!!cred} email={p.email ?? null} />
+            </section>
+          ) : null}
+
+          {isSelf && cred ? (
+            <section className="card">
+              <div className="card-h"><h3>Change password</h3></div>
+              <ChangePasswordForm />
+            </section>
+          ) : null}
 
           <section className="card">
             <div className="card-h"><h3>Coming next</h3></div>

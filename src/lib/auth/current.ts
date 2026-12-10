@@ -14,7 +14,7 @@ export type Viewer = {
   isManager: boolean;
   /** HR and admins manage people data. */
   isPeopleAdmin: boolean;
-  via: "google" | "dev";
+  via: "password" | "dev";
 };
 
 /**

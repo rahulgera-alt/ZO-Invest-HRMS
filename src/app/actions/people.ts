@@ -7,7 +7,6 @@ import { getDb, t } from "@/db";
 import { requireViewer, requirePeopleAdmin } from "@/lib/auth/current";
 import { audit, diff } from "@/lib/audit";
 import { autoClose } from "@/lib/inbox";
-import { allowedDomains } from "@/lib/auth/google";
 
 export type FormState = { ok?: string; error?: string; fieldErrors?: Record<string, string[] | undefined>; values?: Record<string, string> } | undefined;
 
@@ -17,8 +16,7 @@ const optId = z.string().trim().transform((s) => (s ? Number(s) : null));
 const phone = z.string().trim().max(20).transform((s) => s || null).refine((s) => !s || /^[+\d][\d\s-]{6,}$/.test(s), "Enter a valid phone number");
 const personalEmail = z.string().trim().max(200).transform((s) => s || null).refine((s) => !s || z.email().safeParse(s).success, "Enter a valid email");
 const workEmail = z.string().trim().toLowerCase().max(200).transform((s) => s || null)
-  .refine((s) => !s || z.email().safeParse(s).success, "Enter a valid email")
-  .refine((s) => !s || allowedDomains().includes(s.split("@")[1]), `Must be a work email (${allowedDomains().join(", ")})`);
+  .refine((s) => !s || z.email().safeParse(s).success, "Enter a valid email");
 
 const SelfFields = z.object({ phone, personalEmail });
 const AdminFields = z.object({
@@ -112,7 +110,7 @@ export async function createPerson(_: FormState, fd: FormData): Promise<FormStat
   if (!row.email) {
     await db.insert(t.inboxItems).values({
       kind: "people.missing_email", title: `Add work email for ${row.displayName}`,
-      body: "They can't sign in with Google until their work email is on their profile.",
+      body: "They can't sign in until their sign-in email is on their profile and HR sets a password.",
       assigneeRole: "admin", subjectId: row.id, link: `/people/${row.id}?edit=1`, dedupeKey: `missing_email:${row.id}`,
     }).onConflictDoNothing();
   }

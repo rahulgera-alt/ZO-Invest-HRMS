@@ -10,7 +10,7 @@ export default async function NewPersonPage() {
   const lk = await lookups();
   return (
     <>
-      <div className="sec-title" style={{ marginTop: 0 }}>Add employee <small>They can sign in with Google once a work email is set</small></div>
+      <div className="sec-title" style={{ marginTop: 0 }}>Add employee <small>Set their password on the profile after saving so they can sign in</small></div>
       <PersonForm
         action={createPerson}
         mode="create"

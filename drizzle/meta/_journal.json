@@ -29,6 +29,13 @@
       "when": 1796896683856,
       "tag": "0003_activate_unpaid_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796907929749,
+      "tag": "0004_password_credentials",
+      "breakpoints": true
     }
   ]
 }

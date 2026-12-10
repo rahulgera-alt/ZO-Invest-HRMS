@@ -971,3 +971,12 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .lh-p button:disabled{color:var(--faint);cursor:default}
 .lh-p button:not(:disabled):hover{background:var(--line2)}
 @media (max-width:720px){.lh-f{flex-wrap:wrap}.lh-f select{flex:1;min-width:0}.lh-s{flex-basis:100%;border-top:1px solid var(--line)}}
+
+/* ═════════ Password sign-in ═════════ */
+.lf{display:grid;gap:6px;font-size:12.5px;color:var(--muted)}
+.lf-pw{position:relative;display:block}
+.lf-pw .inp{width:100%;padding-right:58px}
+.lf-pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--pri);font:inherit;font-size:12px;cursor:pointer;padding:4px 6px}
+.pwf{display:grid;gap:10px}
+.pwf-row{display:flex;gap:8px}
+.pwf-row .inp{flex:1;min-width:0}

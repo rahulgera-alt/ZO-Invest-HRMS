@@ -45,7 +45,7 @@ export const employees = pgTable("employees", {
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull().default(""),
   displayName: text("display_name").notNull(),
-  /** Work email: the Google sign-in identity. Nullable until HR fills it in. */
+  /** Sign-in email (any domain), used with the password in `credentials`. Nullable until HR fills it in. */
   email: text("email").unique(),
   personalEmail: text("personal_email"),
   phone: text("phone"),
@@ -398,3 +398,17 @@ export const goalCheckins = pgTable("goal_checkins", {
   note: text("note").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("goal_checkins_goal").on(t.goalId)]);
+
+/**
+ * Password sign-in (replaces Google sign-in). Kept apart from `employees` so the hash never
+ * travels with profile reads. Hash format: see lib/auth/password.ts.
+ */
+export const credentials = pgTable("credentials", {
+  employeeId: integer("employee_id").primaryKey().references(() => employees.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+  failedCount: integer("failed_count").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  setById: integer("set_by_id").references(() => employees.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

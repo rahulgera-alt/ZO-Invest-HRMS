@@ -63,7 +63,7 @@ export function PersonForm({
           <div className="form-grid">
             <Input ctx={ctx} name="firstName" label="First name" required />
             <Input ctx={ctx} name="lastName" label="Last name" />
-            <Input ctx={ctx} name="email" label="Work email" type="email" hint="Used for Google sign-in" />
+            <Input ctx={ctx} name="email" label="Sign-in email" type="email" hint="Any email: used with the password to sign in" />
             <Select ctx={ctx} name="gender" label="Gender" empty="Not specified" options={["Female", "Male", "Non-binary", "Prefer not to say"].map((g) => [g, g])} />
             <Input ctx={ctx} name="dateOfBirth" label="Date of birth" type="date" />
           </div>

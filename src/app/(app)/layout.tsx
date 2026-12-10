@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TopTabs isManager={v.isManager} isAdmin={v.isPeopleAdmin} />
           </Suspense>
           <div className="sp" />
-          {v.via === "dev" ? <span className="pill warn hide-sm" data-tip="Signed in without Google on a local dev server">Dev sign-in</span> : null}
+          {v.via === "dev" ? <span className="pill warn hide-sm" data-tip="Signed in without a password on a local dev server">Dev sign-in</span> : null}
           <Suspense fallback={null}>
             <ViewAs choices={choices} myId={v.id} />
           </Suspense>
