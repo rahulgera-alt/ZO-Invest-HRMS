@@ -13,7 +13,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 const args = process.argv.slice(2);
 const prod = args.includes("--prod");
 const attachAdmin = args.includes("--admin");
-const email = (args.find((a) => !a.startsWith("--")) || "").trim().toLowerCase();
+let email = (args.find((a) => !a.startsWith("--")) || "").trim().toLowerCase();
 config({ path: prod ? ".env.neon" : ".env.local", override: true, quiet: true });
 if (!prod) delete process.env.DATABASE_URL; // local runs never touch the live database
 
@@ -27,7 +27,12 @@ function askHidden(q: string): Promise<string> {
   });
 }
 
+function ask(q: string): Promise<string> {
+  return new Promise((res) => { const rl = createInterface({ input: process.stdin, output: process.stdout }); rl.question(q, (a) => { rl.close(); res(a.trim().toLowerCase()); }); });
+}
+
 async function main() {
+  if (!email) email = await ask("Sign-in email: ");
   if (!email.includes("@")) throw new Error("Give the sign-in email: npm.cmd run set-password -- you@example.com [--prod] [--admin]");
   if (prod && !process.env.DATABASE_URL) throw new Error(".env.neon with DATABASE_URL is missing.");
   const { openDb } = await import("../src/db/open");
