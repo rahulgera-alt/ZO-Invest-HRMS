@@ -27,7 +27,10 @@ export async function GET(req: NextRequest) {
     const tokens = await googleClient(req.nextUrl.origin).validateAuthorizationCode(code, verifier);
     // The ID token comes straight from Google's token endpoint over TLS, so decoding is enough.
     claims = decodeIdToken(tokens.idToken()) as GoogleClaims;
-  } catch {
+  } catch (e) {
+    // Log Google's reason (e.g. invalid_client, redirect_uri_mismatch) — never tokens or secrets.
+    const err = e as { code?: string; description?: string | null; message?: string };
+    console.error("Google token exchange failed:", err.code ?? err.message, err.description ?? "");
     return fail("google");
   }
 
