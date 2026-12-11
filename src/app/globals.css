@@ -1165,3 +1165,4 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .nb-i time{font-size:10.5px;color:var(--faint);white-space:nowrap}
 .nb-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:12.5px}
 @media (max-width:900px){.ts kbd{display:none}.ts{width:180px}}
+.ts-pop .ts-retry{display:inline;width:auto;padding:0;color:var(--pri);text-decoration:underline}

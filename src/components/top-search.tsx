@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { initials } from "@/lib/initials";
 
-type Person = { id: number; name: string; code: string; title: string | null; dept: string | null };
+type Person = { id: number; name: string; code: string; title: string | null; dept: string | null; email: string | null };
 type Action = { label: string; href: string; keys: string };
 type Hit = { kind: "person"; p: Person } | { kind: "action"; a: Action };
 
@@ -13,7 +13,8 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
   const router = useRouter();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const [people, setPeople] = useState<Person[]>([]);
+  const [all, setAll] = useState<Person[]>([]);
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -37,18 +38,20 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
   ];
   const term = q.trim().toLowerCase();
   const actions = term ? ACTIONS.filter((a) => `${a.label} ${a.keys}`.toLowerCase().includes(term)).slice(0, 5) : ACTIONS.slice(0, 4);
+  const words = term.split(/\s+/).filter(Boolean);
+  const people = term ? all.filter((p) => { const hay = [p.name, p.code, p.title, p.dept, p.email].filter(Boolean).join(" ").toLowerCase(); return words.every((w) => hay.includes(w)); })
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(words[0])) - Number(!b.name.toLowerCase().startsWith(words[0]))).slice(0, 8) : [];
   const hits: Hit[] = [...(term ? people.map((p) => ({ kind: "person" as const, p })) : []), ...actions.map((a) => ({ kind: "action" as const, a }))];
 
-  // People lookup, debounced; results arrive from the server with the directory's visibility rules.
-  useEffect(() => {
-    if (!term) return;
-    const ctl = new AbortController();
-    const id = setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : { people: [] })).then((d) => { setPeople(d.people ?? []); setSel(0); }).catch(() => {});
-    }, 180);
-    return () => { clearTimeout(id); ctl.abort(); };
-  }, [term]);
+  // Load the directory once (on first focus), then filter on the device: instant, no per-keystroke round trip.
+  const load = () => {
+    if (state !== "idle" && state !== "error") return;
+    setState("loading");
+    fetch("/api/search", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => { setAll(d.people ?? []); setState("ready"); })
+      .catch(() => setState("error"));
+  };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); input.current?.focus(); setOpen(true); } };
@@ -59,7 +62,7 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
   }, []);
 
   const go = (h: Hit) => {
-    setOpen(false); setQ(""); setPeople([]); input.current?.blur();
+    setOpen(false); setQ(""); input.current?.blur();
     router.push(h.kind === "person" ? `/people/${h.p.id}` : h.a.href.replace("apply=go", `apply=${Date.now()}`));
   };
   const isMac = useSyncExternalStore(() => () => {}, () => /Mac/.test(navigator.platform), () => false);
@@ -69,8 +72,8 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input ref={input} value={q} placeholder="Search employees or actions (Ex: Apply Leave)" aria-label="Search employees or actions"
         role="combobox" aria-expanded={open} aria-controls="ts-list"
-        onFocus={() => setOpen(true)}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); setSel(0); if (!e.target.value.trim()) setPeople([]); }}
+        onFocus={() => { setOpen(true); load(); }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setSel(0); load(); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(hits.length - 1, s + 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
@@ -93,7 +96,9 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
               <span className="ts-ic">↗</span><span className="ts-t"><b>{h.a.label}</b></span>
             </button>
           ) : null)}
-          {term && !hits.length ? <div className="ts-empty">No employees or actions match “{q}”. <Link href={`/org?q=${encodeURIComponent(q)}`} onClick={() => setOpen(false)}>Search the directory</Link></div> : null}
+          {term && state === "loading" && !people.length ? <div className="ts-empty">Loading colleagues…</div> : null}
+          {term && state === "error" && !people.length ? <div className="ts-empty">Couldn&apos;t load colleagues. <button type="button" className="ts-retry" onClick={load}>Try again</button></div> : null}
+          {term && state === "ready" && !hits.length ? <div className="ts-empty">No employees or actions match “{q}”. <Link href={`/org?q=${encodeURIComponent(q)}`} onClick={() => setOpen(false)}>Search the directory</Link></div> : null}
         </div>
       ) : null}
     </div>
