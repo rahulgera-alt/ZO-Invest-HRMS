@@ -1,3 +1,8 @@
-// Same Inbox, shown inside Time Attend.
-export { default } from "../../inbox/page";
+import InboxPage from "../../inbox/page";
+
 export const metadata = { title: "Time Attend · Approvals" };
+
+// The Inbox, limited to leave and attendance requests.
+export default function TimeApprovals(props: { searchParams: Promise<{ id?: string }> }) {
+  return <InboxPage {...props} only="time" />;
+}

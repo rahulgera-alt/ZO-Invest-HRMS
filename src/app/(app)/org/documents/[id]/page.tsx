@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, t } from "@/db";
@@ -28,12 +27,7 @@ export default async function DocumentView({ params }: { params: Promise<{ id: s
 
   return (
     <div className="dv-page">
-      <div className="dv-head">
-        <Link href={back} className="dv-back" aria-label="Back to documents">←</Link>
-        <div><h2>{d.title}</h2><small className="muted">{d.category} · Updated {fD(d.updatedAt.toISOString().slice(0, 10))}</small></div>
-      </div>
-      {d.description ? <p className="dv-desc">{d.description}</p> : null}
-      <DocViewer fileId={d.fileId} name={f.name} mime={f.mime} size={f.size}
+      <DocViewer back={back} fileId={d.fileId} name={f.name} mime={f.mime} size={f.size}
         prev={i > 0 ? `/org/documents/${folder[i - 1].id}` : undefined}
         next={i < folder.length - 1 ? `/org/documents/${folder[i + 1].id}` : undefined}
         pos={`${i + 1} / ${folder.length} in ${d.category}`} />

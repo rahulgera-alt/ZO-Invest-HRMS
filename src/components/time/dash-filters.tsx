@@ -37,3 +37,36 @@ export function DashFilters({ depts, locs, from, to, showRange }: { depts?: Opt[
     </div>
   );
 }
+
+function useSetQuery() {
+  const router = useRouter();
+  const path = usePathname();
+  const sp = useSearchParams();
+  return { sp, set: (k: string, v: string) => {
+    const q = new URLSearchParams(sp.toString());
+    if (v) q.set(k, v); else q.delete(k);
+    q.delete("page");
+    router.push(`${path}?${q.toString()}`, { scroll: false });
+  } };
+}
+
+/** A dropdown bound to one URL parameter. */
+export function QuerySelect({ name, label, options, allLabel }: { name: string; label: string; options: { value: string; label: string }[]; allLabel?: string }) {
+  const { sp, set } = useSetQuery();
+  return (
+    <select className="inp" aria-label={label} value={sp.get(name) ?? ""} onChange={(e) => set(name, e.target.value)}>
+      {allLabel ? <option value="">{allLabel}</option> : null}
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
+
+/** Search box bound to ?q=, applied on Enter. */
+export function QuerySearch({ placeholder }: { placeholder: string }) {
+  const { sp, set } = useSetQuery();
+  return (
+    <form className="ta-search" onSubmit={(e) => { e.preventDefault(); set("q", String(new FormData(e.currentTarget).get("q") ?? "").trim()); }}>
+      <input className="inp" name="q" type="search" placeholder={placeholder} defaultValue={sp.get("q") ?? ""} aria-label={placeholder} />
+    </form>
+  );
+}

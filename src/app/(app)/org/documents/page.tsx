@@ -28,7 +28,6 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   const biggest = [...cats].sort((a, b) => count(b) - count(a))[0];
   const cat = q ? null : sp.cat && cats.includes(sp.cat) ? sp.cat : biggest;
   const shown = docs.filter((d) => (q ? `${d.title} ${d.description ?? ""} ${d.category}`.toLowerCase().includes(q) : d.category === cat));
-  const toAck = docs.filter((d) => d.requiresAck && !acked.has(d.id));
 
   return (
     <>
@@ -36,7 +35,6 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <div><h2>Organization documents</h2><p>Documents in these folders are uploaded by the admin. All of them are available for every employee to view.</p></div>
         {v.isPeopleAdmin ? <Link className="btn out" href="/admin/content">Manage documents</Link> : null}
       </div>
-      {toAck.length ? <div className="alert warn" style={{ marginBottom: 16 }}>{toAck.length} document{toAck.length > 1 ? "s need" : " needs"} your acknowledgement: {toAck.map((d, i) => <span key={d.id}>{i ? ", " : ""}<Link href={`/org/documents/${d.id}`}>{d.title}</Link></span>)}.</div> : null}
       <div className="od">
         <aside className="card od-side">
           <form><input className="inp" name="q" defaultValue={sp.q} placeholder="Search" aria-label="Search documents" /></form>

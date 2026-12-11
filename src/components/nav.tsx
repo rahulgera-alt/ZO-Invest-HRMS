@@ -17,15 +17,12 @@ const TIME_MENU: Sub[] = [
   { href: "/time/approvals", label: "Approvals" },
   { href: "/time/shifts", label: "Shifts & Holidays" },
   { href: "/time/tracking", label: "Attendance Tracking" },
-  { href: "/time/overtime", label: "Overtime" },
-  { href: "/time/leave", label: "Leave" },
+  { href: "/time/leave", label: "Leave approvals" },
   { href: "/time/reports", label: "Reports" },
-  { href: "/time/settings", label: "Settings" },
 ];
 const TIME_TABS = [
   { href: "/time/dashboard", label: "Dashboard" }, { href: "/time/approvals", label: "Approvals" }, { href: "/time/shifts", label: "Shifts & Holidays" },
-  { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/overtime", label: "Overtime" }, { href: "/time/leave", label: "Leave" },
-  { href: "/time/reports", label: "Reports" }, { href: "/time/settings", label: "Settings" },
+  { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/leave", label: "Leave" }, { href: "/time/reports", label: "Reports" },
 ];
 
 /** Dark sidebar: icon above label, purple bar on the active item, red badge on Inbox. */
@@ -41,12 +38,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
     { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: [
       { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" },
     ] },
-    ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time"), hideSm: true, menu: TIME_MENU }] : []),
-    ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: <I.admin />, match: (p: string) => p.startsWith("/admin") || (p.startsWith("/team/") && !isManager), hideSm: true, menu: [
-      { href: "/admin", label: "People admin", kids: [{ href: "/admin", label: "All employees" }, { href: "/admin/people/new", label: "Add employee" }] },
-      { href: "/admin/time", label: "Time & leave" }, { href: "/team/attendance", label: "Attendance grid" },
-      { href: "/admin/content", label: "Home & documents" },
-    ] }] : []),
+    ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time") || p === "/admin/time" || (p.startsWith("/team/") && !isManager), hideSm: true, menu: TIME_MENU }] : []),
   ];
   // Closing the flyout after a click: drop focus so :focus-within no longer holds it open.
   const done = () => { (document.activeElement as HTMLElement | null)?.blur(); };
@@ -93,11 +85,13 @@ export function TopTabs({ isManager, isAdmin }: { isManager: boolean; isAdmin: b
   else if (path.startsWith("/team")) tabs = [...(isManager ? [{ href: "/team", label: "People" }] : []), { href: "/team/attendance", label: isAdmin ? "Attendance grid" : "Attendance" }];
   else if (path.startsWith("/org")) tabs = [{ href: "/org", label: "Directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" }];
   else if (path.startsWith("/people/")) tabs = [{ href: path, label: "Profile" }];
-  const ADMIN = [{ href: "/admin", label: "People admin" }, { href: "/admin/time", label: "Time & leave" }, { href: "/admin/content", label: "Home & documents" }, { href: "/team/attendance", label: "Attendance grid" }];
-  if (path.startsWith("/admin")) tabs = ADMIN;
-  if (path.startsWith("/team") && isAdmin && !isManager) tabs = ADMIN;
+  // No Admin menu: people admin is reached from the Org directory, Home setup from the Quick Access gear.
+  if (path === "/admin") tabs = [{ href: "/org", label: "Directory" }, { href: "/admin", label: "People admin" }];
+  if (path === "/admin/content") tabs = [{ href: "/", label: "Dashboard" }, { href: "/admin/content", label: "Home & documents" }];
+  if (path === "/admin/time") tabs = TIME_TABS;
+  if (path.startsWith("/team") && isAdmin && !isManager) tabs = TIME_TABS;
   if (path.startsWith("/time")) tabs = TIME_TABS;
-  if (path === "/admin/people/new") tabs = [{ href: "/admin", label: "People admin" }, { href: path, label: "Add employee" }];
+  if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
       {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path ? "on" : ""}>{t.label}</Link>)}

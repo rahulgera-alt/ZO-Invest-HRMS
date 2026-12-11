@@ -7,7 +7,7 @@ import { toast } from "@/components/toast";
 import { Modal } from "./modal";
 
 /** Reject / Approve on an approval row; each opens the Apps Script decide() modal with a comment. */
-export function DecideButtons({ kind, id, who, summary, what }: { kind: "leave" | "att"; id: number; who: string; summary: string; what: string }) {
+export function DecideButtons({ kind, id, who, summary, what, compact }: { kind: "leave" | "att"; id: number; who: string; summary: string; what: string; compact?: boolean }) {
   const [dec, setDec] = useState<"approve" | "reject" | null>(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
@@ -26,10 +26,17 @@ export function DecideButtons({ kind, id, who, summary, what }: { kind: "leave" 
   });
   return (
     <>
-      <div className="acts">
-        <button type="button" className="btn bad" onClick={() => setDec("reject")}>Reject</button>
-        <button type="button" className="btn ok" onClick={() => setDec("approve")}>Approve</button>
-      </div>
+      {compact ? (
+        <div className="acts-ic">
+          <button type="button" className="ic-ok" aria-label={`Approve ${who}'s ${what}`} data-tip="Approve" onClick={() => setDec("approve")}>✓</button>
+          <button type="button" className="ic-bad" aria-label={`Reject ${who}'s ${what}`} data-tip="Reject" onClick={() => setDec("reject")}>✕</button>
+        </div>
+      ) : (
+        <div className="acts">
+          <button type="button" className="btn bad" onClick={() => setDec("reject")}>Reject</button>
+          <button type="button" className="btn ok" onClick={() => setDec("approve")}>Approve</button>
+        </div>
+      )}
       <Modal open={!!dec} onClose={close} title={`${dec === "approve" ? "Approve" : "Reject"} ${what}`}>
         <div className="modal-b">
           <p style={{ margin: "0 0 12px" }}><b>{who}</b> · {summary}</p>

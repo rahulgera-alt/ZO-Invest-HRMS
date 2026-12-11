@@ -46,14 +46,14 @@ export function shiftMinutes(s: { shiftStart: string; shiftEnd: string }) {
 }
 
 /** Range defaults to the last 7 days ending today; inputs are validated YYYY-MM-DD. */
-export function range(from?: string, to?: string) {
+export function range(from?: string, to?: string, maxDays = 92) {
   const ok = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const today = todayIST();
   let end = ok(to) ? to! : today;
   if (end > today) end = today;
   let start = ok(from) ? from! : addDays(end, -6);
   if (start > end) start = end;
-  if (addDays(start, 92) < end) start = addDays(end, -92); // keep it quick: at most ~3 months
+  if (addDays(start, maxDays) < end) start = addDays(end, -maxDays); // keep it quick
   return { from: start, to: end };
 }
 

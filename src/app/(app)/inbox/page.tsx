@@ -16,10 +16,12 @@ const key = (k: string | null) => /^(leave|attreq):(\d+)$/.exec(k ?? "");
 const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const istDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+export default async function InboxPage({ searchParams, only }: { searchParams: Promise<{ id?: string }>; only?: "time" }) {
   const v = await requireViewer();
   const hl = (await searchParams).id;
-  const [pending, closed] = await Promise.all([listInbox(v, "pending"), listInbox(v, "closed")]);
+  // Time Attend → Approvals shows only leave and attendance requests; people tasks stay in the Inbox.
+  const keep = (k: string) => only !== "time" || k.startsWith("leave.") || k.startsWith("attendance.");
+  const [pending, closed] = await Promise.all([listInbox(v, "pending"), listInbox(v, "closed")]).then(([p, c]) => [p.filter((i) => keep(i.kind)), c.filter((i) => keep(i.kind))]);
   const db = await getDb();
   const leaveIds = pending.map((i) => key(i.dedupeKey)).filter((m) => m?.[1] === "leave").map((m) => Number(m![2]));
   const attIds = pending.map((i) => key(i.dedupeKey)).filter((m) => m?.[1] === "attreq").map((m) => Number(m![2]));

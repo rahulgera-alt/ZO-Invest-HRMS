@@ -1,45 +1,47 @@
 import Link from "next/link";
 import { requirePeopleAdmin } from "@/lib/auth/current";
-import { monthLabel, todayIST } from "@/lib/dates";
+import { CATEGORIES, REPORTS, type Category } from "@/lib/reports";
 
 export const metadata = { title: "Time Attend · Reports" };
 
-/** Downloadable reports. Each is a CSV that opens in Excel or Google Sheets. */
-export default async function TimeReports() {
+/** Keka "Reports Home": categories on the left, report cards on the right. */
+export default async function TimeReports({ searchParams }: { searchParams: Promise<{ cat?: string; q?: string }> }) {
   await requirePeopleAdmin();
-  const cur = todayIST().slice(0, 7);
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(`${cur}-01T00:00:00Z`);
-    d.setUTCMonth(d.getUTCMonth() - i);
-    return d.toISOString().slice(0, 7);
-  });
+  const sp = await searchParams;
+  const cat = CATEGORIES.find((c) => c === sp.cat) as Category | undefined;
+  const q = (sp.q ?? "").trim().toLowerCase();
+  const list = REPORTS.filter((r) => (!cat || r.category === cat) && (!q || `${r.name} ${r.desc}`.toLowerCase().includes(q)));
+  const groups = cat || q ? [{ title: cat ?? `Results for “${sp.q}”`, items: list }] : CATEGORIES.map((c) => ({ title: c, items: list.filter((r) => r.category === c) }));
   return (
-    <div className="ta">
-      <div className="ta-head"><h2>Reports</h2></div>
-      <div className="ta-reports">
-        <section className="card ta-rep">
-          <h3>Monthly attendance register</h3>
-          <p>Every employee × every day of the month: status, first in, last out and hours.</p>
-          <form action="/api/export/attendance" method="get" className="ta-rep-f">
-            <select name="m" className="inp" defaultValue={cur} aria-label="Month">
-              {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-            </select>
-            <button className="btn">Download CSV</button>
+    <div className="rp">
+      <aside className="card rp-side">
+        <div className="rp-side-h">Categories</div>
+        <Link href="/time/reports" className={!cat ? "on" : ""}>Reports Home</Link>
+        <div className="rp-sep" />
+        {CATEGORIES.map((c) => <Link key={c} href={`/time/reports?cat=${encodeURIComponent(c)}`} className={cat === c ? "on" : ""}>{c}</Link>)}
+      </aside>
+      <div className="rp-main">
+        <div className="rp-top">
+          <h2>{cat ?? "Reports Home"}</h2>
+          <form action="/time/reports" className="rp-search">
+            {cat ? <input type="hidden" name="cat" value={cat} /> : null}
+            <input className="inp" type="search" name="q" defaultValue={sp.q ?? ""} placeholder="Search in all reports" aria-label="Search in all reports" />
           </form>
-        </section>
-        <section className="card ta-rep">
-          <h3>Employee master</h3>
-          <p>Codes, names, emails, department, location, manager and joining dates.</p>
-          <div className="ta-rep-f"><a className="btn" href="/api/export/people">Download CSV</a></div>
-        </section>
-        <section className="card ta-rep">
-          <h3>Employee-wise attendance &amp; leave</h3>
-          <p>On-screen tables for any date range, filterable by department and location.</p>
-          <div className="ta-rep-f">
-            <Link className="btn out" href="/time/dashboard?tab=attendance-analytics">Attendance table</Link>
-            <Link className="btn out" href="/time/dashboard?tab=leave-analytics">Leave table</Link>
-          </div>
-        </section>
+        </div>
+        {groups.filter((g) => g.items.length).map((g) => (
+          <section key={g.title} className="rp-group">
+            {!cat ? <h3>{g.title}</h3> : null}
+            <div className="rp-grid">
+              {g.items.map((r) => (
+                <Link key={r.key} href={`/time/reports/${r.key}`} className="card rp-card">
+                  <b>{r.name}</b>
+                  <span>{r.desc}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+        {!list.length ? <div className="card empty">No reports match “{sp.q}”.</div> : null}
       </div>
     </div>
   );

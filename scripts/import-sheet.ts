@@ -99,13 +99,13 @@ async function main() {
     imported.push(row);
   }
 
-  // 3. Inbox: HR has to add a work email before anyone can sign in with Google.
+  // 3. Inbox: HR has to add a sign-in email (and set a password) before anyone can sign in.
   for (const e of [admin, ...imported]) {
     if (e.email) continue;
     await db.insert(t.inboxItems).values({
       kind: "people.missing_email",
-      title: `Add work email for ${e.displayName}`,
-      body: "They can't sign in with Google until their @winzogames.com email is on their profile.",
+      title: `Add sign-in email for ${e.displayName}`,
+      body: "They can't sign in until their sign-in email is on their profile and HR sets a password.",
       assigneeRole: "admin",
       subjectId: e.id,
       link: `/people/${e.id}?edit=1`,

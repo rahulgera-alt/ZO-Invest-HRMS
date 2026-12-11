@@ -109,7 +109,7 @@ export async function createPerson(_: FormState, fd: FormData): Promise<FormStat
   await audit({ actorId: v.id, actorLabel: v.name }, "CREATE", "employee", row.id, `Added ${row.displayName} (${row.code})`);
   if (!row.email) {
     await db.insert(t.inboxItems).values({
-      kind: "people.missing_email", title: `Add work email for ${row.displayName}`,
+      kind: "people.missing_email", title: `Add sign-in email for ${row.displayName}`,
       body: "They can't sign in until their sign-in email is on their profile and HR sets a password.",
       assigneeRole: "admin", subjectId: row.id, link: `/people/${row.id}?edit=1`, dedupeKey: `missing_email:${row.id}`,
     }).onConflictDoNothing();
