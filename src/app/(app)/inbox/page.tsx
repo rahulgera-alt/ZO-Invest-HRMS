@@ -2,6 +2,7 @@ import Link from "next/link";
 import { eq, inArray } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { requireViewer } from "@/lib/auth/current";
+import { previewViewer } from "@/lib/target";
 import { listInbox, kindLabel } from "@/lib/inbox";
 import { leaveBalances } from "@/lib/leave";
 import { REQUEST_KIND_NAME } from "@/lib/att-constants";
@@ -17,7 +18,11 @@ const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", d
 const istDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 export default async function InboxPage({ searchParams, only }: { searchParams: Promise<{ id?: string }>; only?: "time" }) {
-  const v = await requireViewer();
+  const me = await requireViewer();
+  // Previewing someone: show their inbox (read-only), never the admin's own tasks.
+  const pv = await previewViewer(me);
+  const v = pv ?? me;
+  const ro = !!pv;
   const hl = (await searchParams).id;
   // Time Attend → Approvals shows only leave and attendance requests; people tasks stay in the Inbox.
   const keep = (k: string) => only !== "time" || k.startsWith("leave.") || k.startsWith("attendance.");
@@ -37,7 +42,7 @@ export default async function InboxPage({ searchParams, only }: { searchParams: 
 
   return (
     <>
-      <div className="sec-title" style={{ marginTop: 0 }}>Approvals <small>{plural(pending.length, "task")} waiting for action</small></div>
+      <div className="sec-title" style={{ marginTop: 0 }}>Approvals <small>{plural(pending.length, "task")} waiting for {pv ? `${pv.name}` : "action"}</small></div>
       <div className="card">
         {pending.length ? pending.map((it) => {
           const m = key(it.dedupeKey);
@@ -76,7 +81,8 @@ export default async function InboxPage({ searchParams, only }: { searchParams: 
                   {it.body ? <div className="nt">{it.body}</div> : null}
                 </div>
               )}
-              {L ? <DecideButtons kind="leave" id={L.r.id} who={who} what="leave" summary={`${L.type} · ${fD(L.r.fromDate)}${L.r.toDate !== L.r.fromDate ? ` – ${fD(L.r.toDate)}` : ""} (${plural(Number(L.r.days), "day")})`} />
+              {ro ? <div className="acts"><span className="muted" style={{ fontSize: 12 }}>Preview · read-only</span></div>
+                : L ? <DecideButtons kind="leave" id={L.r.id} who={who} what="leave" summary={`${L.type} · ${fD(L.r.fromDate)}${L.r.toDate !== L.r.fromDate ? ` – ${fD(L.r.toDate)}` : ""} (${plural(Number(L.r.days), "day")})`} />
                 : A ? <DecideButtons kind="att" id={A.id} who={who} what={REQUEST_KIND_NAME[A.kind].toLowerCase()} summary={`${REQUEST_KIND_NAME[A.kind]} · ${fD(A.fromDate)}${A.toDate !== A.fromDate ? ` – ${fD(A.toDate)}` : ""}`} />
                 : <div className="acts">{it.link ? <Link className="btn pri" href={it.link}>Take action</Link> : null}<DismissButton id={it.id} /></div>}
             </div>

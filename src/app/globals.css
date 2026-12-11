@@ -1166,3 +1166,23 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .nb-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:12.5px}
 @media (max-width:900px){.ts kbd{display:none}.ts{width:180px}}
 .ts-pop .ts-retry{display:inline;width:auto;padding:0;color:var(--pri);text-decoration:underline}
+/* Search result rows (Keka style) */
+.ts-pop{min-width:min(560px,92vw)}
+.ts-pop .ts-av{width:40px;height:40px;font-size:13px;flex:none;background:#3fa2f7;color:#fff}
+.ts-n{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13.5px}
+.ts-n b{font-weight:500}
+.ts-n em{font-style:normal;font-size:11.5px;color:var(--muted)}
+.ts-n i{font-style:normal;font-size:11.5px;color:#3fa2f7;border-left:1px solid var(--line);padding-left:8px}
+.ts-m{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px;font-size:11.5px;color:var(--muted)}
+.ts-m span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ts-pop .ts-h{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--muted)}
+/* Profile header: same banner as the Home "Welcome" card */
+.welcome.prof-hero{height:auto;min-height:132px;padding:22px 30px;gap:20px;margin-bottom:16px;flex-wrap:wrap}
+.prof-hero>*{position:relative;z-index:1}
+.prof-hero .avatar{border:3px solid rgba(255,255,255,.35)}
+.prof-hero .ph-main{flex:1;min-width:220px}
+.prof-hero .ph-main p{margin:4px 0 0}
+.prof-hero .ph-meta{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;opacity:.85}
+.prof-hero .ph-acts{display:flex;gap:10px;align-items:center}
+.prof-hero .btn.out{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.45);color:#fff}
+.prof-hero .btn.pri{background:#fff;color:var(--pri);border-color:#fff}

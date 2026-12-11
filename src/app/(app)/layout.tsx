@@ -7,6 +7,7 @@ import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav"
 import { TopSearch } from "@/components/top-search";
 import { NotifBell } from "@/components/notif-bell";
 import { notificationsFor } from "@/lib/notifications";
+import { previewViewer } from "@/lib/target";
 import { Toaster } from "@/components/toast";
 import { ROLES } from "@/components/ui";
 import { signOut } from "@/app/actions/auth";
@@ -14,17 +15,17 @@ import { signOut } from "@/app/actions/auth";
 /** Same shell as the Apps Script HRMS: dark 84px sidebar, 58px top bar with uppercase tabs, View as, avatar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await requireViewer();
-  const [inbox, choices, remembered, notices] = await Promise.all([pendingCount(v), viewChoices(v), viewAsCookie(), notificationsFor(v)]);
+  const pv = await previewViewer(v);
+  const [inbox, choices, remembered, notices] = await Promise.all([pendingCount(pv ?? v), viewChoices(v), viewAsCookie(), notificationsFor(pv ?? v)]);
   const current = remembered && choices.some((c) => c.id === remembered) ? remembered : null;
   // Previewing someone: the menus show only what they can open (no admin sections, no inbox count).
   const nav = current && current !== v.id ? await accessOf(current) : { isManager: v.isManager, isPeopleAdmin: v.isPeopleAdmin };
-  const previewing = !!current && current !== v.id;
   const role = [ROLES[v.role], v.isManager ? "Manager" : ""].filter(Boolean).join(" · ");
   return (
     <div className="app">
       <aside className="side">
         <Link href="/" className="logo" aria-label="Home">ZO</Link>
-        <SideNav inboxCount={previewing ? 0 : inbox} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={v.id} />
+        <SideNav inboxCount={inbox} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={v.id} />
         <div className="grow" />
         <ThemeButton />
       </aside>

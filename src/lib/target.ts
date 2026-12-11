@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { asc, eq, ne, or } from "drizzle-orm";
 import { getDb, t } from "@/db";
-import type { Viewer } from "@/lib/auth/current";
+import { accessOf, type Viewer } from "@/lib/auth/current";
 import { canViewRecords } from "@/lib/access";
 
 /** Resolve whose attendance/leave a Me page shows: ?emp= for managers (their reports) and HR/admin (anyone). */
@@ -35,6 +35,20 @@ export async function viewAsCookie() {
 export async function isPreviewing(v: Viewer) {
   const id = await viewAsCookie();
   return !!id && id !== v.id && (await canViewRecords(v, id));
+}
+
+/**
+ * While previewing, the person being previewed as a Viewer, so pages can show exactly their data
+ * (their inbox, their notifications). Read-only: actions still run as the signed-in user.
+ */
+export async function previewViewer(v: Viewer): Promise<Viewer | null> {
+  if (!(await isPreviewing(v))) return null;
+  const id = (await viewAsCookie())!;
+  const db = await getDb();
+  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, id));
+  if (!e) return null;
+  const a = await accessOf(id);
+  return { id: e.id, code: e.code, name: e.displayName, email: e.email, role: e.role, isManager: a.isManager, isPeopleAdmin: a.isPeopleAdmin, via: v.via };
 }
 
 /** People this viewer may open in "View as": everyone for HR/admin, direct reports for managers. */

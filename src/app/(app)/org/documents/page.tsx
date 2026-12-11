@@ -32,7 +32,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <div className="od-h">
-        <div><h2>Organization documents</h2><p>Documents in these folders are uploaded by the admin. All of them are available for every employee to view.</p></div>
+        <div><h2>Organization documents</h2></div>
         {v.isPeopleAdmin ? <Link className="btn out" href="/admin/content">Manage documents</Link> : null}
       </div>
       <div className="od">
