@@ -984,3 +984,51 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .pwf{display:grid;gap:10px}
 .pwf-row{display:flex;gap:8px}
 .pwf-row .inp{flex:1;min-width:0}
+
+/* ===== Admin → Time Attend dashboards (Keka) ===== */
+.ta-sub{display:flex;gap:34px;border-bottom:1px solid var(--line);margin:-8px 0 22px;overflow-x:auto}
+.ta-sub a{padding:10px 2px;font-size:13px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+.ta-sub a.on{color:var(--text);border-bottom-color:var(--pri);font-weight:500}
+.ta-sub a:hover{color:var(--text)}
+.ta-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:6px 0 14px;flex-wrap:wrap}
+.ta-head h2{margin:0;font-size:17px;font-weight:500}
+.ta-head-r{display:flex;gap:10px;align-items:center}
+.ta-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ta-filters .inp{min-width:150px;font-size:12.5px}
+.ta-range{display:flex;align-items:center;gap:6px}.ta-range .inp{min-width:0}
+.ta-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-bottom:30px}
+.ta-tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px 20px 18px 32px;position:relative;min-height:104px}
+.ta-tile::before{content:"";position:absolute;left:16px;top:20px;bottom:20px;width:2px;background:var(--c);border-radius:2px}
+.ta-tile-l{font-size:13px;color:var(--text)}
+.ta-tile-v{font-size:26px;font-weight:600;margin-top:8px}
+.ta-names{margin-top:6px;font-size:12.5px}
+.ta-names summary{color:var(--pri);cursor:pointer;list-style:none}
+.ta-names summary::-webkit-details-marker{display:none}
+.ta-names ul{margin:8px 0 0;padding:8px 10px 8px 24px;background:var(--line2);border-radius:4px;color:var(--muted);line-height:1.7}
+.ta-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-bottom:20px}
+.ta-kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.ta-kpi.on{border-color:var(--pri2);background:color-mix(in srgb,var(--pri-soft) 70%,var(--card))}
+.ta-kpi-top{display:flex;justify-content:space-between;align-items:flex-start}
+.ta-kpi-v{font-size:24px;font-weight:400}
+.ta-chg{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted);gap:2px}
+.ta-chg-i{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--line2);font-size:11px}
+.ta-chg.good{color:var(--ok)}.ta-chg.good .ta-chg-i{background:var(--ok-soft)}
+.ta-chg.bad{color:var(--bad)}.ta-chg.bad .ta-chg-i{background:var(--bad-soft)}
+.ta-kpi-t{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:14px}
+.ta-kpi-ic{width:22px;height:22px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:flex;align-items:center;justify-content:center}
+.ta-kpi-s{font-size:11px;color:var(--muted);margin:6px 0 0 30px;line-height:1.45}
+.ta-chart{margin-bottom:26px}
+.ta-chart .chart svg{height:270px}
+.ta-unit{display:flex;gap:0;font-size:11.5px}
+.ta-unit a{color:var(--pri);text-decoration:none;padding:0 8px;border-left:1px solid var(--line)}
+.ta-unit a:first-child{border-left:0}
+.ta-unit a.on{color:var(--text);font-weight:500}
+.ta-table td small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.ta-table th small{display:block}
+.ta-table td a{color:var(--pri);text-decoration:none}
+.ta-reports{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.ta-rep{padding:18px 20px}
+.ta-rep h3{margin:0 0 6px;font-size:14.5px;font-weight:500}
+.ta-rep p{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+.ta-rep-f{display:flex;gap:10px;flex-wrap:wrap}
+@media (max-width:1100px){.ta-tiles,.ta-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

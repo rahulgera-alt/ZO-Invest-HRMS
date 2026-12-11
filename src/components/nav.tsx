@@ -8,6 +8,26 @@ import { initials } from "@/lib/initials";
 type Sub = { href: string; label: string; kids?: { href: string; label: string }[] };
 type Item = { href: string; label: string; icon: React.ReactNode; match: (p: string) => boolean; badge?: number; hideSm?: boolean; menu?: Sub[] };
 
+/** Admin-only Time Attend section (Keka "Time Attend"). */
+const TIME_MENU: Sub[] = [
+  { href: "/time/dashboard", label: "Dashboard", kids: [
+    { href: "/time/dashboard?tab=attendance", label: "Attendance Summary" }, { href: "/time/dashboard?tab=attendance-analytics", label: "Attendance Analytics" },
+    { href: "/time/dashboard?tab=leave", label: "Leave Summary" }, { href: "/time/dashboard?tab=leave-analytics", label: "Leave Analytics" },
+  ] },
+  { href: "/time/approvals", label: "Approvals" },
+  { href: "/time/shifts", label: "Shifts & Holidays" },
+  { href: "/time/tracking", label: "Attendance Tracking" },
+  { href: "/time/overtime", label: "Overtime" },
+  { href: "/time/leave", label: "Leave" },
+  { href: "/time/reports", label: "Reports" },
+  { href: "/time/settings", label: "Settings" },
+];
+const TIME_TABS = [
+  { href: "/time/dashboard", label: "Dashboard" }, { href: "/time/approvals", label: "Approvals" }, { href: "/time/shifts", label: "Shifts & Holidays" },
+  { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/overtime", label: "Overtime" }, { href: "/time/leave", label: "Leave" },
+  { href: "/time/reports", label: "Reports" }, { href: "/time/settings", label: "Settings" },
+];
+
 /** Dark sidebar: icon above label, purple bar on the active item, red badge on Inbox. */
 export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: number; isManager: boolean; isAdmin: boolean; myId: number }) {
   const path = usePathname();
@@ -21,6 +41,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
     { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: [
       { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" },
     ] },
+    ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time"), hideSm: true, menu: TIME_MENU }] : []),
     ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: <I.admin />, match: (p: string) => p.startsWith("/admin") || (p.startsWith("/team/") && !isManager), hideSm: true, menu: [
       { href: "/admin", label: "People admin", kids: [{ href: "/admin", label: "All employees" }, { href: "/admin/people/new", label: "Add employee" }] },
       { href: "/admin/time", label: "Time & leave" }, { href: "/team/attendance", label: "Attendance grid" },
@@ -75,6 +96,7 @@ export function TopTabs({ isManager, isAdmin }: { isManager: boolean; isAdmin: b
   const ADMIN = [{ href: "/admin", label: "People admin" }, { href: "/admin/time", label: "Time & leave" }, { href: "/admin/content", label: "Home & documents" }, { href: "/team/attendance", label: "Attendance grid" }];
   if (path.startsWith("/admin")) tabs = ADMIN;
   if (path.startsWith("/team") && isAdmin && !isManager) tabs = ADMIN;
+  if (path.startsWith("/time")) tabs = TIME_TABS;
   if (path === "/admin/people/new") tabs = [{ href: "/admin", label: "People admin" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
