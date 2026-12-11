@@ -31,6 +31,12 @@ export async function viewAsCookie() {
   return Number((await cookies()).get(VIEW_AS_COOKIE)?.value) || null;
 }
 
+/** True while an admin/manager is previewing someone else (admin-only buttons are hidden then). */
+export async function isPreviewing(v: Viewer) {
+  const id = await viewAsCookie();
+  return !!id && id !== v.id && (await canViewRecords(v, id));
+}
+
 /** People this viewer may open in "View as": everyone for HR/admin, direct reports for managers. */
 export async function viewChoices(v: Viewer) {
   if (!v.isPeopleAdmin && !v.isManager) return [];

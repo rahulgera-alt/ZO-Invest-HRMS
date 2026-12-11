@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireViewer } from "@/lib/auth/current";
+import { isPreviewing } from "@/lib/target";
 import { listPeople, lookups } from "@/lib/people";
 import { PersonLink, StatusTag, fmtDate } from "@/components/ui";
 
@@ -9,6 +10,7 @@ type SP = { q?: string; dept?: string; loc?: string; status?: string };
 
 export default async function OrgPage({ searchParams }: { searchParams: Promise<SP> }) {
   const v = await requireViewer();
+  const admin = v.isPeopleAdmin && !(await isPreviewing(v));
   const sp = await searchParams;
   const [people, lk] = await Promise.all([
     listPeople(v, { q: sp.q, departmentId: Number(sp.dept) || undefined, locationId: Number(sp.loc) || undefined, status: sp.status }),
@@ -19,7 +21,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <div className="sec-title" style={{ marginTop: 0 }}>Employee directory <small>{people.length} {people.length === 1 ? "person" : "people"}</small>
-        <span className="right">{v.isPeopleAdmin ? <><Link href="/admin/people/new" className="btn pri">Add employee</Link><a href={`/api/export/people${exportQs ? `?${exportQs}` : ""}`} className="btn out">Export CSV</a></> : null}</span></div>
+        <span className="right">{admin ? <><Link href="/admin/people/new" className="btn pri">Add employee</Link><a href={`/api/export/people${exportQs ? `?${exportQs}` : ""}`} className="btn out">Export CSV</a></> : null}</span></div>
 
       <form className="card card-b" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 16 }}>
         <div className="field" style={{ flex: "2 1 220px" }}>
@@ -40,7 +42,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
             {lk.locations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
-        {v.isPeopleAdmin ? (
+        {admin ? (
           <div className="field" style={{ flex: "1 1 150px" }}>
             <label htmlFor="status">Status</label>
             <select className="inp" id="status" name="status" defaultValue={sp.status ?? ""}>

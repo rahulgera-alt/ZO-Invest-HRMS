@@ -34,11 +34,11 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
       { href: "/me/attendance", label: "Attendance" }, { href: "/me/leave", label: "Leave" },
     ] },
     { href: "/inbox", label: "Inbox", icon: <I.inbox />, match: (p) => p.startsWith("/inbox"), badge: inboxCount, menu: [{ href: "/inbox", label: `Approvals${inboxCount ? ` (${inboxCount})` : ""}` }] },
-    ...(isManager ? [{ href: "/team", label: "My Team", icon: <I.team />, match: (p: string) => p === "/team" || (p.startsWith("/team/") && !isAdmin), menu: [{ href: "/team", label: "People" }, { href: "/team/attendance", label: "Attendance" }] }] : []),
+    ...(isManager ? [{ href: "/team", label: "My Team", icon: <I.team />, match: (p: string) => p === "/team", menu: [{ href: "/team", label: "People" }] }] : []),
     { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: [
       { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" },
     ] },
-    ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time") || p === "/admin/time" || (p.startsWith("/team/") && !isManager), hideSm: true, menu: TIME_MENU }] : []),
+    ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time") || p === "/admin/time" || p.startsWith("/team/"), hideSm: true, menu: TIME_MENU }] : []),
   ];
   // Closing the flyout after a click: drop focus so :focus-within no longer holds it open.
   const done = () => { (document.activeElement as HTMLElement | null)?.blur(); };
@@ -71,7 +71,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
 }
 
 /** Uppercase tabs in the top bar, per section (Apps Script #topTabs). */
-export function TopTabs({ isManager, isAdmin }: { isManager: boolean; isAdmin: boolean }) {
+export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) {
   const path = usePathname();
   const sp = useSearchParams();
   const emp = sp.get("emp");
@@ -82,14 +82,15 @@ export function TopTabs({ isManager, isAdmin }: { isManager: boolean; isAdmin: b
     { href: `/me/attendance${q}`, label: "Attendance" }, { href: `/me/leave${q}`, label: "Leave" },
   ];
   else if (path.startsWith("/inbox")) tabs = [{ href: "/inbox", label: "Approvals" }];
-  else if (path.startsWith("/team")) tabs = [...(isManager ? [{ href: "/team", label: "People" }] : []), { href: "/team/attendance", label: isAdmin ? "Attendance grid" : "Attendance" }];
+  else if (path === "/team") tabs = [{ href: "/team", label: "People" }];
+  else if (path.startsWith("/team/")) tabs = [{ href: path, label: "Attendance" }];
   else if (path.startsWith("/org")) tabs = [{ href: "/org", label: "Directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" }];
   else if (path.startsWith("/people/")) tabs = [{ href: path, label: "Profile" }];
   // No Admin menu: people admin is reached from the Org directory, Home setup from the Quick Access gear.
   if (path === "/admin") tabs = [{ href: "/org", label: "Directory" }, { href: "/admin", label: "People admin" }];
   if (path === "/admin/content") tabs = [{ href: "/", label: "Dashboard" }, { href: "/admin/content", label: "Home & documents" }];
   if (path === "/admin/time") tabs = TIME_TABS;
-  if (path.startsWith("/team") && isAdmin && !isManager) tabs = TIME_TABS;
+  if (path.startsWith("/team/") && isAdmin) tabs = TIME_TABS;
   if (path.startsWith("/time")) tabs = TIME_TABS;
   if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
@@ -116,8 +117,9 @@ export function ViewAs({ choices, myId, current }: { choices: { id: number; name
   const path = usePathname();
   const sp = useSearchParams();
   const router = useRouter();
-  if (choices.length < 2 || !(path === "/" || path.startsWith("/me"))) return null;
   const emp = Number(sp.get("emp")) || current || myId;
+  // While previewing, keep the pill everywhere so you can always switch back.
+  if (choices.length < 2 || !(path === "/" || path.startsWith("/me") || emp !== myId)) return null;
   const previewing = emp !== myId;
   return (
     <div className="viewas">

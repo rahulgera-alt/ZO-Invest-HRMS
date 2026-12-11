@@ -50,6 +50,14 @@ export async function requireViewer(): Promise<Viewer> {
   return v;
 }
 
+/** What another employee would see in the menus (used by "View as" previews). */
+export async function accessOf(employeeId: number) {
+  const db = await getDb();
+  const [e] = await db.select({ role: t.employees.role }).from(t.employees).where(eq(t.employees.id, employeeId));
+  const [{ n }] = await db.select({ n: count() }).from(t.employees).where(and(eq(t.employees.managerId, employeeId), ne(t.employees.status, "exited")));
+  return { isManager: Number(n) > 0, isPeopleAdmin: e?.role === "admin" || e?.role === "hr" };
+}
+
 export async function requirePeopleAdmin(): Promise<Viewer> {
   const v = await requireViewer();
   if (!v.isPeopleAdmin) redirect("/?denied=1");

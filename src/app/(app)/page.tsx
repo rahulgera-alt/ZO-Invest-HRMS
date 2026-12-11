@@ -68,10 +68,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <div className="welcome"><WelcomeArt /><div><h2>Welcome {me.displayName}!</h2></div></div>
         <div className="grid-home">
           <div className="qa">
-            <div className="qa-title">Quick Access {v.isPeopleAdmin ? <Link href="/admin/content" className="qa-gear" aria-label="Set up quick links and documents" data-tip="Set up quick links"><I.gear /></Link> : null}</div>
+            <div className="qa-title">Quick Access {v.isPeopleAdmin && self ? <Link href="/admin/content" className="qa-gear" aria-label="Set up quick links and documents" data-tip="Set up quick links"><I.gear /></Link> : null}</div>
             <TimeTile shift={shift} meta={meta} next={next} webClock={settings.webClockIn && self} />
             <HolidayTile holidays={lv.holidays.map((h) => ({ date: h.date, name: h.name }))} today={today} />
-            <QuickLinksTile links={links} manage={v.isPeopleAdmin} />
+            <QuickLinksTile links={links} manage={v.isPeopleAdmin && self} />
             <div className="card lbal">
               <h4>Leave Balances</h4>
               <div className="lbal-row">
@@ -86,8 +86,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             </div>
             <div className="tile t-inbox">
               <div className="t-h"><span>Inbox</span></div>
-              <div className="ib"><b>{tasks.length}</b>
-                <span>{tasks.length ? "Tasks waiting for your approval. Please click on take action for more details." : "No tasks waiting for your approval. You are all caught up."}</span>
+              <div className="ib"><b>{self ? tasks.length : 0}</b>
+                <span>{self && tasks.length ? "Tasks waiting for your approval. Please click on take action for more details." : "No tasks waiting for your approval. You are all caught up."}</span>
                 <Link className="btn-w" href="/inbox">Take Action</Link></div>
             </div>
           </div>
@@ -95,7 +95,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <div className="home-right feed">
             <FeedTabs scope={scope} deptLabel={feed.deptLabel} />
             <Composer scope={scope} colleagues={colleagues.filter((c) => c.id !== v.id)} me={v.name} />
-            <Announcements items={feed.announcements} canAdd={v.isPeopleAdmin} today={today} />
+            <Announcements items={feed.announcements} canAdd={v.isPeopleAdmin && self} today={today} />
             <Celebrations
               birthdays={mapCel(cel.birthdays, (x) => x.dob)}
               anniversaries={mapCel(cel.anniversaries, (x) => x.doj, (x) => x.years)}
