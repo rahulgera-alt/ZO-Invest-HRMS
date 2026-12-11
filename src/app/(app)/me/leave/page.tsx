@@ -21,7 +21,7 @@ export const metadata = { title: "Leave" };
 
 const day = (d: Date | null) => (d ? fD(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })) : "—");
 
-export default async function LeavePage({ searchParams }: { searchParams: Promise<{ emp?: string; tab?: string }> }) {
+export default async function LeavePage({ searchParams }: { searchParams: Promise<{ emp?: string; tab?: string; apply?: string }> }) {
   const v = await requireViewer();
   const sp = await searchParams;
   const { emp, self } = await resolveTarget(v, sp.emp);
@@ -103,7 +103,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   ].sort((a, b) => b.from.localeCompare(a.from));
 
   return (
-    <ApplyLeaveProvider p={lv.apply}>
+    <ApplyLeaveProvider p={lv.apply} key={sp.apply ?? "none"} autoOpen={!!sp.apply}>
       <PreviewBar name={emp.displayName} self={self} admin={v.isPeopleAdmin} tab="leave" />
       <div className="bal-grid">
         {kekas.map((k) => <KekaCard key={k.code} d={k} />)}

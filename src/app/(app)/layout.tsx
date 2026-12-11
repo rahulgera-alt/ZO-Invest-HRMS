@@ -4,6 +4,9 @@ import { accessOf, requireViewer } from "@/lib/auth/current";
 import { pendingCount } from "@/lib/inbox";
 import { viewChoices, viewAsCookie } from "@/lib/target";
 import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav";
+import { TopSearch } from "@/components/top-search";
+import { NotifBell } from "@/components/notif-bell";
+import { notificationsFor } from "@/lib/notifications";
 import { Toaster } from "@/components/toast";
 import { ROLES } from "@/components/ui";
 import { signOut } from "@/app/actions/auth";
@@ -11,7 +14,7 @@ import { signOut } from "@/app/actions/auth";
 /** Same shell as the Apps Script HRMS: dark 84px sidebar, 58px top bar with uppercase tabs, View as, avatar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await requireViewer();
-  const [inbox, choices, remembered] = await Promise.all([pendingCount(v), viewChoices(v), viewAsCookie()]);
+  const [inbox, choices, remembered, notices] = await Promise.all([pendingCount(v), viewChoices(v), viewAsCookie(), notificationsFor(v)]);
   const current = remembered && choices.some((c) => c.id === remembered) ? remembered : null;
   // Previewing someone: the menus show only what they can open (no admin sections, no inbox count).
   const nav = current && current !== v.id ? await accessOf(current) : { isManager: v.isManager, isPeopleAdmin: v.isPeopleAdmin };
@@ -32,10 +35,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TopTabs isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} />
           </Suspense>
           <div className="sp" />
+          <TopSearch isAdmin={nav.isPeopleAdmin} isManager={nav.isManager} />
           {v.via === "dev" ? <span className="pill warn hide-sm" data-tip="Signed in without a password on a local dev server">Dev sign-in</span> : null}
           <Suspense fallback={null}>
             <ViewAs choices={choices} myId={v.id} current={current} />
           </Suspense>
+          <NotifBell items={notices} />
           <MeMenu name={v.name} role={role} id={v.id} signOut={signOut} />
         </header>
         <div className="page">{children}</div>

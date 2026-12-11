@@ -23,8 +23,8 @@ const Ctx = createContext<{ open: (date?: string) => void } | null>(null);
 export const useApplyLeave = () => useContext(Ctx);
 
 /** Holds one Request Leave drawer for the page; buttons and the ⋮ day menu open it (optionally on a date). */
-export function ApplyLeaveProvider({ p, children }: { p: ApplyProps | null; children: React.ReactNode }) {
-  const [at, setAt] = useState<{ date: string; key: number } | null>(null);
+export function ApplyLeaveProvider({ p, children, autoOpen }: { p: ApplyProps | null; children: React.ReactNode; autoOpen?: boolean }) {
+  const [at, setAt] = useState<{ date: string; key: number } | null>(autoOpen ? { date: "", key: 0 } : null);
   const [done, setDone] = useState<{ ok: string; sum: string; pending: boolean } | null>(null);
   const open = useCallback((date?: string) => setAt({ date: date ?? "", key: Date.now() }), []);
   const close = useCallback(() => setAt(null), []);

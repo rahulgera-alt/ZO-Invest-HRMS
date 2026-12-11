@@ -1,0 +1,101 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { initials } from "@/lib/initials";
+
+type Person = { id: number; name: string; code: string; title: string | null; dept: string | null };
+type Action = { label: string; href: string; keys: string };
+type Hit = { kind: "person"; p: Person } | { kind: "action"; a: Action };
+
+/** Keka-style "Search employees or actions (Ex: Apply Leave)" with Alt+K. */
+export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager: boolean }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [sel, setSel] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const ACTIONS: Action[] = [
+    { label: "Apply Leave", href: "/me/leave?apply=go", keys: "apply request leave time off" },
+    { label: "My Attendance", href: "/me/attendance", keys: "attendance clock in punch regularize regularise wfh" },
+    { label: "My Leave & Balances", href: "/me/leave", keys: "leave balance history" },
+    { label: "Inbox / Approvals", href: "/inbox", keys: "inbox approvals tasks approve" },
+    { label: "Employee Directory", href: "/org", keys: "directory employees people" },
+    { label: "Org Chart", href: "/org/tree", keys: "org chart tree hierarchy" },
+    { label: "Documents & Policies", href: "/org/documents", keys: "documents policies policy handbook" },
+    ...(isManager ? [{ label: "My Team", href: "/team", keys: "team reports calendar" }] : []),
+    ...(isAdmin ? [
+      { label: "Time Attend Dashboard", href: "/time/dashboard", keys: "dashboard attendance summary analytics time" },
+      { label: "Leave Approvals", href: "/time/leave", keys: "leave approvals pending" },
+      { label: "Reports", href: "/time/reports", keys: "reports download export csv" },
+      { label: "Shifts & Holidays", href: "/time/shifts", keys: "shift holidays settings leave types" },
+      { label: "Add Employee", href: "/admin/people/new", keys: "add new employee hire onboard" },
+    ] : []),
+  ];
+  const term = q.trim().toLowerCase();
+  const actions = term ? ACTIONS.filter((a) => `${a.label} ${a.keys}`.toLowerCase().includes(term)).slice(0, 5) : ACTIONS.slice(0, 4);
+  const hits: Hit[] = [...(term ? people.map((p) => ({ kind: "person" as const, p })) : []), ...actions.map((a) => ({ kind: "action" as const, a }))];
+
+  // People lookup, debounced; results arrive from the server with the directory's visibility rules.
+  useEffect(() => {
+    if (!term) return;
+    const ctl = new AbortController();
+    const id = setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctl.signal })
+        .then((r) => (r.ok ? r.json() : { people: [] })).then((d) => { setPeople(d.people ?? []); setSel(0); }).catch(() => {});
+    }, 180);
+    return () => { clearTimeout(id); ctl.abort(); };
+  }, [term]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); input.current?.focus(); setOpen(true); } };
+    const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", out);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", out); };
+  }, []);
+
+  const go = (h: Hit) => {
+    setOpen(false); setQ(""); setPeople([]); input.current?.blur();
+    router.push(h.kind === "person" ? `/people/${h.p.id}` : h.a.href.replace("apply=go", `apply=${Date.now()}`));
+  };
+  const isMac = useSyncExternalStore(() => () => {}, () => /Mac/.test(navigator.platform), () => false);
+
+  return (
+    <div className="ts" ref={box}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      <input ref={input} value={q} placeholder="Search employees or actions (Ex: Apply Leave)" aria-label="Search employees or actions"
+        role="combobox" aria-expanded={open} aria-controls="ts-list"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setSel(0); if (!e.target.value.trim()) setPeople([]); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(hits.length - 1, s + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
+          else if (e.key === "Enter" && hits[sel]) { e.preventDefault(); go(hits[sel]); }
+          else if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
+        }} />
+      <kbd>{isMac ? "⌥" : "Alt"} + K</kbd>
+      {open ? (
+        <div className="ts-pop" id="ts-list" role="listbox">
+          {term && people.length ? <div className="ts-h">Employees</div> : null}
+          {hits.map((h, i) => h.kind === "person" ? (
+            <button key={`p${h.p.id}`} type="button" role="option" aria-selected={i === sel} className={i === sel ? "on" : ""} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
+              <span className="avatar sm">{initials(h.p.name)}</span>
+              <span className="ts-t"><b>{h.p.name}</b><small>{[h.p.code, h.p.title, h.p.dept].filter(Boolean).join(" · ")}</small></span>
+            </button>
+          ) : null)}
+          {actions.length ? <div className="ts-h">{term ? "Actions" : "Quick actions"}</div> : null}
+          {hits.map((h, i) => h.kind === "action" ? (
+            <button key={`a${h.a.href}`} type="button" role="option" aria-selected={i === sel} className={i === sel ? "on" : ""} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
+              <span className="ts-ic">↗</span><span className="ts-t"><b>{h.a.label}</b></span>
+            </button>
+          ) : null)}
+          {term && !hits.length ? <div className="ts-empty">No employees or actions match “{q}”. <Link href={`/org?q=${encodeURIComponent(q)}`} onClick={() => setOpen(false)}>Search the directory</Link></div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
