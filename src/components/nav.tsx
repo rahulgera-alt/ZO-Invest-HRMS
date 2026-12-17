@@ -92,6 +92,8 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path === "/admin/time") tabs = TIME_TABS;
   if (path.startsWith("/team/") && isAdmin) tabs = TIME_TABS;
   if (path.startsWith("/time")) tabs = TIME_TABS;
+  if (path.startsWith("/forms/")) tabs = [{ href: "/forms/feedback", label: "Feedback Box" }, { href: "/forms/finance", label: "Finance Helpdesk" }];
+  if (path === "/admin/forms") tabs = [{ href: "/admin/forms", label: "Form responses" }];
   if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">

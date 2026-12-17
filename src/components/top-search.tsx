@@ -24,6 +24,8 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
     { label: "My Attendance", href: "/me/attendance", keys: "attendance clock in punch regularize regularise wfh" },
     { label: "My Leave & Balances", href: "/me/leave", keys: "leave balance history" },
     { label: "Inbox / Approvals", href: "/inbox", keys: "inbox approvals tasks approve" },
+    { label: "Feedback Box", href: "/forms/feedback", keys: "feedback box suggestion concern grievance anonymous founders" },
+    { label: "Finance Helpdesk", href: "/forms/finance", keys: "finance query salary payroll reimbursement tax helpdesk" },
     { label: "Employee Directory", href: "/org", keys: "directory employees people" },
     { label: "Org Chart", href: "/org/tree", keys: "org chart tree hierarchy" },
     { label: "Documents & Policies", href: "/org/documents", keys: "documents policies policy handbook" },
@@ -33,6 +35,7 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
       { label: "Leave Approvals", href: "/time/leave", keys: "leave approvals pending" },
       { label: "Reports", href: "/time/reports", keys: "reports download export csv" },
       { label: "Shifts & Holidays", href: "/time/shifts", keys: "shift holidays settings leave types" },
+      { label: "Form responses (feedback & finance)", href: "/admin/forms", keys: "form responses feedback finance queries" },
       { label: "Add Employee", href: "/admin/people/new", keys: "add new employee hire onboard" },
     ] : []),
   ];

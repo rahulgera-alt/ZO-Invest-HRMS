@@ -412,3 +412,23 @@ export const credentials = pgTable("credentials", {
   setById: integer("set_by_id").references(() => employees.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/* ─────────────── Forms: Feedback Box + Finance Helpdesk ─────────────── */
+
+/**
+ * One row per submitted form. employeeId is null for anonymous feedback (the sender chose not to share their name),
+ * so the database itself never links that feedback to a person.
+ */
+export const formResponses = pgTable("form_responses", {
+  id: serial("id").primaryKey(),
+  form: text("form").$type<"feedback" | "finance">().notNull(),
+  employeeId: integer("employee_id").references(() => employees.id),
+  /** feedback: { to, category, message } · finance: { employeeCode, query } */
+  data: jsonb("data").$type<Record<string, string>>().notNull(),
+  fileId: integer("file_id").references(() => files.id),
+  status: text("status").$type<"new" | "resolved">().notNull().default("new"),
+  reply: text("reply"),
+  resolvedById: integer("resolved_by_id").references(() => employees.id),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("form_responses_form").on(t.form, t.createdAt)]);

@@ -159,8 +159,8 @@ async function main() {
     const docs = await db.select().from(t.documents);
     const coc = docs.find((d) => d.title === "Code of Conduct");
     const links: (typeof t.quickLinks.$inferInsert)[] = [
-      { title: "Employee Referral", kind: "form", url: "https://docs.google.com/forms/d/e/REPLACE_WITH_YOUR_FORM/viewform", sort: 1 },
-      { title: "Finance Queries Helpdesk", kind: "link", url: "mailto:finance@example.com?subject=Finance%20query", sort: 2 },
+      { title: "Feedback Box", kind: "link", url: "/forms/feedback", sort: 1 },
+      { title: "Finance Queries Helpdesk", kind: "link", url: "/forms/finance", sort: 2 },
       { title: "Company Policies", kind: "link", url: "/org/documents", sort: 4 },
       ...(coc ? [{ title: "Code of Conduct", kind: "file" as const, fileId: coc.fileId, sort: 6 }] : []),
     ];
