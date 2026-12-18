@@ -16,7 +16,9 @@ const TIME_MENU: Sub[] = [
   ] },
   { href: "/time/approvals", label: "Approvals" },
   { href: "/time/shifts", label: "Shifts & Holidays" },
-  { href: "/time/tracking", label: "Attendance Tracking" },
+  { href: "/time/tracking", label: "Attendance Tracking", kids: [
+    { href: "/time/tracking", label: "Time Tracking Policy" }, { href: "/time/tracking/allocation", label: "Time Tracking Policy Allocation" },
+  ] },
   { href: "/time/leave", label: "Leave approvals" },
   { href: "/time/reports", label: "Reports" },
 ];
@@ -97,9 +99,15 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
-      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path ? "on" : ""}>{t.label}</Link>)}
+      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href === "/time/tracking" && path.startsWith("/time/tracking/")) ? "on" : ""}>{t.label}</Link>)}
     </div>
   );
+}
+
+/** Underlined tabs inside a page. */
+export function SubTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
+  const path = usePathname();
+  return <div className="ta-sub">{tabs.map((x) => <Link key={x.href} href={x.href} className={x.href === path ? "on" : ""}>{x.label}</Link>)}</div>;
 }
 
 /** Remember the "View as" person for 12 hours (cleared by "My dashboard" or Exit preview). */

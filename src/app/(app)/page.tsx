@@ -14,6 +14,7 @@ import { ApplyLeaveProvider, ApplyLeaveButton } from "@/components/time/apply-le
 import { WelcomeArt } from "@/components/time/status";
 import { PreviewBar } from "@/components/time/me-header";
 import { resolveTarget } from "@/lib/target";
+import { clockAccess } from "@/lib/time-policy";
 
 export const metadata = { title: "Home" };
 
@@ -69,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <div className="grid-home">
           <div className="qa">
             <div className="qa-title">Quick Access {v.isPeopleAdmin && self ? <Link href="/admin/content" className="qa-gear" aria-label="Set up quick links and documents" data-tip="Set up quick links"><I.gear /></Link> : null}</div>
-            <TimeTile shift={shift} meta={meta} next={next} webClock={settings.webClockIn && self} />
+            <TimeTile shift={shift} meta={meta} next={next} clock={self ? await clockAccess(me.id) : null} />
             <HolidayTile holidays={lv.holidays.map((h) => ({ date: h.date, name: h.name }))} today={today} />
             <QuickLinksTile links={links} manage={v.isPeopleAdmin && self} />
             <div className="card lbal">

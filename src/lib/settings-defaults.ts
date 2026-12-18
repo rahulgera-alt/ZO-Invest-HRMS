@@ -8,7 +8,6 @@ export type AttendanceSettings = {
   breakMinutes: number;
   /** 0 = Sunday … 6 = Saturday */
   weeklyOffs: number[];
-  webClockIn: boolean;
   /** Comp-off credits expire this many days after the day worked. */
   compOffExpiryDays: number;
 };
@@ -19,6 +18,5 @@ export const DEFAULT_SETTINGS: AttendanceSettings = {
   graceMinutes: 0,
   breakMinutes: 60,
   weeklyOffs: [0, 6],
-  webClockIn: true,
   compOffExpiryDays: 90,
 };

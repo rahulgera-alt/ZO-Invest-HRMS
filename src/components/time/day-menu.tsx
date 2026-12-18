@@ -3,7 +3,9 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { createPortal } from "react-dom";
 import { requestAttendance, adminRegularize, cancelAttendanceRequest, type ActState } from "@/app/actions/attendance";
 import { REG_STATUSES } from "@/lib/att-constants";
+import type { RequestRules } from "@/lib/policy-config";
 import { fD, t12 } from "@/lib/fmt";
+import { useFormAction } from "@/components/use-form";
 import { I } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Modal } from "./modal";
@@ -41,14 +43,14 @@ function Cur({ who, day }: { who: string; day: MenuDay }) {
   );
 }
 
-function RequestForm({ kind, day, employeeId, who, onClose }: { kind: Kind; day: MenuDay; employeeId: number; who: string; onClose: () => void }) {
-  const [state, action, pending] = useActionState<ActState, FormData>(async (prev, fd) => {
+function RequestForm({ kind, day, employeeId, who, rules, onClose }: { rules: RequestRules; kind: Kind; day: MenuDay; employeeId: number; who: string; onClose: () => void }) {
+  const [state, submit, pending] = useFormAction<ActState>(async (prev, fd) => {
     const r = await requestAttendance(prev, fd);
     if (r?.ok) { toast(r.ok); onClose(); }
     return r;
   }, undefined);
   return (
-    <form action={action}>
+    <form onSubmit={submit}>
       <input type="hidden" name="employeeId" value={employeeId} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="from" value={day.date} />
@@ -61,13 +63,23 @@ function RequestForm({ kind, day, employeeId, who, onClose }: { kind: Kind; day:
           </div>
         ) : null}
         {kind === "wfh" || kind === "on_duty" ? (
-          <div><label htmlFor="rq-to">Until</label><input className="inp" id="rq-to" type="date" name="to" min={day.date} defaultValue={day.date} /></div>
+          <>
+            <div className="row2">
+              <div><label htmlFor="rq-to">Until</label><input className="inp" id="rq-to" type="date" name="to" min={day.date} defaultValue={day.date} /></div>
+              {(kind === "wfh" ? rules.wfhHalf : rules.odHalf) ? (
+                <div><label htmlFor="rq-half">Duration</label><select className="inp" id="rq-half" name="half" defaultValue=""><option value="">Full day</option><option>First Half</option><option>Second Half</option></select></div>
+              ) : null}
+            </div>
+            {(kind === "wfh" ? rules.wfhFile : rules.odFile) ? (
+              <div><label htmlFor="rq-file">Attachment <span className="req">*</span></label><input className="inp" id="rq-file" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp" /></div>
+            ) : null}
+          </>
         ) : null}
         {kind === "partial_day" ? (
           <div className="row2">
             <div><label htmlFor="rq-when">When</label>
-              <select className="inp" id="rq-when" name="when" defaultValue="late_arrival">
-                <option value="late_arrival">Late arrival</option><option value="early_leaving">Leaving early</option><option value="mid_day">During the day</option>
+              <select className="inp" id="rq-when" name="when">
+                {rules.late ? <option value="late_arrival">Late arrival</option> : null}{rules.early ? <option value="early_leaving">Leaving early</option> : null}{rules.mid ? <option value="mid_day">During the day</option> : null}
               </select></div>
             <div><label htmlFor="rq-min">Duration</label>
               <select className="inp" id="rq-min" name="minutes" defaultValue="60">
@@ -131,7 +143,8 @@ function AdminRegForm({ day, employeeId, who, onClose }: { day: MenuDay; employe
 }
 
 /** ⋮ menu on one attendance day (Apps Script rowActions / openRowMenu). */
-export function DayMenu({ day, employeeId, who, self, admin, onHover, onLeave }: {
+export function DayMenu({ day, employeeId, who, self, admin, rules, onHover, onLeave }: {
+  rules: RequestRules;
   day: MenuDay; employeeId: number; who: string; self: boolean; admin: boolean; onHover?: (el: HTMLElement) => void; onLeave?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -157,11 +170,12 @@ export function DayMenu({ day, employeeId, who, self, admin, onHover, onLeave }:
   const pick = (d: typeof dlg) => () => { setOpen(false); setDlg(d); };
   if (admin && !day.isFuture) items.push({ label: "Regularize", run: pick("admin") });
   if (apply && day.canLeave) items.push({ label: "Request Leave", run: () => { setOpen(false); apply.open(day.date); } });
-  if (self && !day.isFuture && !admin) items.push({ label: "Request Regularization", run: pick("regularize") });
-  if (self && !day.isFuture) items.push(day.isOff ? { label: "Request Comp Off", run: pick("comp_off") } : { label: "Request Partial Day", run: pick("partial_day") });
+  if (self && !day.isFuture && !admin && rules.regularize) items.push({ label: "Request Regularization", run: pick("regularize") });
+  if (self && !day.isFuture && day.isOff) items.push({ label: "Request Comp Off", run: pick("comp_off") });
+  if (self && !day.isFuture && !day.isOff && (rules.late || rules.early || rules.mid)) items.push({ label: "Request Partial Day", run: pick("partial_day") });
   if (self && !day.isOff) {
-    items.push({ label: "Request Work From Home", run: pick("wfh") });
-    items.push({ label: "Request On Duty", run: pick("on_duty") });
+    if (rules.wfh) items.push({ label: "Request Work From Home", run: pick("wfh") });
+    if (rules.on_duty) items.push({ label: "Request On Duty", run: pick("on_duty") });
   }
   if ((self || admin) && day.leave && ["recorded", "approved", "pending"].includes(day.leave.status)) items.push({ label: "Cancel Leave", run: pick("cancel"), danger: true });
   if (self) for (const p of day.pending) {
@@ -195,7 +209,7 @@ export function DayMenu({ day, employeeId, who, self, admin, onHover, onLeave }:
           {items.map((it) => <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} onClick={it.run}>{it.label}</button>)}
         </div>, document.body) : null}
       {dlg && dlg !== "admin" && dlg !== "cancel" ? (
-        <Modal open onClose={close} title={TITLES[dlg]}><RequestForm kind={dlg} day={day} employeeId={employeeId} who={who} onClose={close} /></Modal>
+        <Modal open onClose={close} title={TITLES[dlg]}><RequestForm rules={rules} kind={dlg} day={day} employeeId={employeeId} who={who} onClose={close} /></Modal>
       ) : null}
       {dlg === "admin" ? <Modal open onClose={close} title="Regularize attendance"><AdminRegForm day={day} employeeId={employeeId} who={who} onClose={close} /></Modal> : null}
       {dlg === "cancel" && day.leave ? <CancelLeaveDialog open leaveId={day.leave.id} label={`${day.leave.type} · ${fD(day.date)}`} sub={day.leave.status === "pending" ? "The request will be withdrawn." : "The dates will be cleared from attendance and the balance restored."} onClose={close} /> : null}

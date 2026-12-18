@@ -70,6 +70,9 @@ export default async function InboxPage({ searchParams, only }: { searchParams: 
                     {A.kind === "regularize" ? <span>In <b>{String(A.payload.firstIn).slice(0, 5)}</b> · Out <b>{String(A.payload.lastOut).slice(0, 5)}</b></span> : null}
                     {A.kind === "partial_day" ? <span><b>{A.payload.minutes} min</b> {String(A.payload.when).replace("_", " ")}</span> : null}
                     {A.kind === "comp_off" ? <span><b>{A.payload.portion} day</b> comp off</span> : null}
+                    {A.kind === "remote" ? <span>In <b>{String(A.payload.time).slice(0, 5)}</b> · <a href={`https://www.google.com/maps?q=${A.payload.lat},${A.payload.lng}`} target="_blank" rel="noopener noreferrer">View location</a></span> : null}
+                    {A.payload.half ? <span><b>{A.payload.half}</b></span> : null}
+                    {A.payload.fileId ? <a href={`/api/files/${A.payload.fileId}`} target="_blank" rel="noopener noreferrer">Attachment</a> : null}
                     {A.payload.days ? <span><b>{plural(Number(A.payload.days), "working day")}</b></span> : null}
                     <span>Requested {fD(istDay(A.createdAt))}</span>
                   </div>

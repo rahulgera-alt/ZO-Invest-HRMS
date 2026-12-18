@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { clockPunch } from "@/app/actions/attendance";
+import { useState } from "react";
+import type { ClockAccess } from "@/lib/policy-config";
+import { ClockButton } from "./clock-button";
 import { useNow } from "@/components/home-tiles";
-import { toast } from "@/components/toast";
 import { MON, hmin, pad } from "@/lib/fmt";
 
 type Stat = { avgMin: number | null; onTime: number | null; days: number };
@@ -81,21 +81,15 @@ export function AttTimings({ offs, start, end, breakMin, todayIdx }: { offs: num
 }
 
 /** Keka "Actions": live clock, date, web clock-in and the attendance policy. */
-export function AttActions({ policyHref, webClock, next }: { policyHref: string; webClock: boolean; next: "IN" | "OUT" | null }) {
+export function AttActions({ policyHref, clock, next }: { policyHref: string; clock: ClockAccess; next: "IN" | "OUT" | null }) {
   const n = useNow();
-  const [pending, start] = useTransition();
   const h = n ? n.h % 12 || 12 : 0;
   return (
     <div className="card ao-card ac">
       <div>
         <div className="ac-clock">{n ? <>{pad(h)}:{pad(n.mi)}:{pad(n.s)} <small>{n.h < 12 ? "AM" : "PM"}</small></> : "--:--:--"}</div>
         <div className="ac-date">{n ? `${n.dow}, ${pad(n.d)} ${MON[n.mo - 1]} ${n.y}` : ""}</div>
-        {webClock && next ? (
-          <button type="button" className="btn pri sm" style={{ marginTop: 14 }} disabled={pending} onClick={() => start(async () => {
-            try { const r = await clockPunch(); toast(r.error ?? r.ok ?? (next === "IN" ? "Clocked in" : "Clocked out"), r.error ? "err" : "ok"); }
-            catch { toast("Couldn't save the punch. Try again.", "err"); }
-          })}>{pending ? "Saving…" : next === "IN" ? "Web Clock-in" : "Web Clock-out"}</button>
-        ) : null}
+        {clock && next ? <ClockButton access={clock} next={next} className="btn pri sm" style={{ marginTop: 14 }} /> : null}
       </div>
       <Link href={policyHref} className="ac-pol">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>

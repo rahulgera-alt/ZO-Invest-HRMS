@@ -7,6 +7,8 @@ import { buildDays } from "@/lib/attendance";
 import { leaveView } from "@/lib/leave-view";
 import { addDays, dowOf, monthEnd, monthStart, monthsBetween, secs } from "@/lib/dates";
 import { REQUEST_KIND_NAME } from "@/lib/att-constants";
+import { clockAccess, policyFor } from "@/lib/time-policy";
+import { requestRules } from "@/lib/policy-config";
 import { MON, MONL, hmin, t12 } from "@/lib/fmt";
 import { I } from "@/components/icons";
 import { PreviewBar } from "@/components/time/me-header";
@@ -97,6 +99,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     return `/me/attendance${s ? `?${s}` : ""}`;
   };
 
+  const rules = requestRules(await policyFor(emp.id));
+  const clock = self ? await clockAccess(emp.id) : null;
   return (
     <ApplyLeaveProvider p={lv.apply}>
       <PreviewBar name={emp.displayName} self={self} admin={v.isPeopleAdmin} tab="attendance" />
@@ -110,7 +114,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <AttTimings offs={settings.weeklyOffs} start={shift[0]} end={shift[1]} breakMin={settings.breakMinutes} todayIdx={dow} />
         </div>
         <div><div className="ao-t">Actions</div>
-          <AttActions policyHref={policy ? `/org/documents/${policy.id}` : "/org/documents"} webClock={self && settings.webClockIn} next={lastPunch === "IN" ? "OUT" : "IN"} />
+          <AttActions policyHref={policy ? `/org/documents/${policy.id}` : "/org/documents"} clock={clock} next={lastPunch === "IN" ? "OUT" : "IN"} />
         </div>
       </div>
       <div className="sec-title">Attendance Log <small>Shift {shiftLabel.replace(" - ", " – ")} · {emp.displayName}</small></div>
@@ -134,7 +138,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <div data-tip="Average of Last OUT − First IN"><span>Avg gross hrs</span><b>{st.gN ? hmin(Math.round(st.gSum / st.gN)) : "—"}</b></div>
         </div>
         <AttLog rows={shown} view={view} calMonth={calMonth} today={today}
-          ctx={{ employeeId: emp.id, who: emp.displayName, self, admin: v.isPeopleAdmin, canApply: !!lv.apply, shift, shiftLabel }} />
+          ctx={{ employeeId: emp.id, who: emp.displayName, self, admin: v.isPeopleAdmin, canApply: !!lv.apply, shift, shiftLabel, rules }} />
       </div>
     </ApplyLeaveProvider>
   );

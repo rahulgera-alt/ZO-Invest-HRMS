@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState, useSyncExternalStore, useTransition } from "react";
-import { clockPunch } from "@/app/actions/attendance";
+import { useState, useSyncExternalStore } from "react";
+import type { ClockAccess } from "@/lib/policy-config";
+import { ClockButton } from "@/components/time/clock-button";
 import { MON, MONTH_COLORS, fDlong, pad, dayName } from "@/lib/fmt";
 import { Modal } from "@/components/time/modal";
-import { toast } from "@/components/toast";
 
 /* ---- Time Today tile: live IST clock (Apps Script timeTileHtml) + web clock-in ---- */
 const sub = (cb: () => void) => { const id = setInterval(cb, 1000); return () => clearInterval(id); };
@@ -18,10 +18,8 @@ export function useNow() {
   return { dow: m[1], d: Number(m[2]), mo: Number(m[3]), y: Number(m[4]), h: Number(m[5]), mi: Number(m[6]), s: Number(m[7]) };
 }
 
-export function TimeTile({ shift, meta, next, webClock }: { shift: string; meta: string[]; next: "IN" | "OUT"; webClock: boolean }) {
+export function TimeTile({ shift, meta, next, clock }: { shift: string; meta: string[]; next: "IN" | "OUT"; clock: ClockAccess }) {
   const n = useNow();
-  const [pending, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
   const h = n ? n.h % 12 || 12 : 0;
   return (
     <div className="tile t-time card" id="timeTile">
@@ -29,16 +27,7 @@ export function TimeTile({ shift, meta, next, webClock }: { shift: string; meta:
       <div className="lbl">CURRENT TIME</div>
       <div className="clock">{n ? <>{pad(h)}:{pad(n.mi)}<small>:{pad(n.s)} {n.h < 12 ? "AM" : "PM"}</small></> : <>--:--<small>:--</small></>}</div>
       <div className="meta"><span>General Shift · {shift}</span>{meta.map((m) => <span key={m}>{m}</span>)}</div>
-      {webClock ? (
-        <div className="actions">
-          <button type="button" className="btn-w" disabled={pending} onClick={() => start(async () => {
-            setErr(null);
-            try { const r = await clockPunch(); if (r.error) setErr(r.error); else toast(r.ok ?? (next === "IN" ? "Clocked in" : "Clocked out")); }
-            catch { setErr("Couldn't save the punch. Try again."); }
-          })}>{pending ? "Saving…" : next === "IN" ? "Web Clock-in" : "Web Clock-out"}</button>
-          {err ? <span className="er">{err}</span> : null}
-        </div>
-      ) : null}
+      {clock ? <div className="actions"><ClockButton access={clock} next={next} className="btn-w" /></div> : null}
     </div>
   );
 }

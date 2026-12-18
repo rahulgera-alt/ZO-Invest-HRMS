@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { fDshort, hmin, hms, MON, pad, t12 } from "@/lib/fmt";
+import type { RequestRules } from "@/lib/policy-config";
 import { I } from "@/components/icons";
 import { DayMenu, type MenuDay } from "./day-menu";
 
@@ -13,7 +14,7 @@ export type AttRow = {
   pending: { id: number; label: string }[];
 };
 
-type Ctx = { employeeId: number; who: string; self: boolean; admin: boolean; canApply: boolean; shift: [number, number]; shiftLabel: string };
+type Ctx = { employeeId: number; who: string; self: boolean; admin: boolean; canApply: boolean; shift: [number, number]; shiftLabel: string; rules: RequestRules };
 
 /* ---- 8 AM → 10 PM timeline, 330px, teal segments, shift markers (Apps Script timeline) ---- */
 function Timeline({ r, shift }: { r: AttRow; shift: [number, number] }) {
@@ -131,7 +132,7 @@ export function AttLog({ rows, view, calMonth, today, ctx }: { rows: AttRow[]; v
             );
             const md = menuDay(r);
             const kebab = (ico?: React.ReactNode) => {
-              const menu = <DayMenu day={md} employeeId={ctx.employeeId} who={ctx.who} self={ctx.self} admin={ctx.admin} onHover={ico ? undefined : show(i)} onLeave={ico ? undefined : hide} />;
+              const menu = <DayMenu day={md} employeeId={ctx.employeeId} who={ctx.who} self={ctx.self} admin={ctx.admin} rules={ctx.rules} onHover={ico ? undefined : show(i)} onLeave={ico ? undefined : hide} />;
               return <td className="actc">{ico}{menu}{!ico && !hasActions(md, ctx) ? <span className="logico none" {...hov(i)}><I.dots /></span> : null}</td>;
             };
             const date = <td style={{ width: 150 }}>{fDshort(r.date)}{r.kind === "woff" ? <span className="tag woff">W-OFF</span> : r.kind === "holiday" ? <span className="tag hol">HOLIDAY</span> : r.kind === "leave" ? <span className="tag leave">LEAVE</span> : r.kind === "wfh" ? <span className="tag wfh">WFH</span> : r.kind === "on_duty" ? <span className="tag wfh">OD</span> : r.kind === "absent" ? <span className="tag abs">ABSENT</span> : null}
@@ -139,7 +140,7 @@ export function AttLog({ rows, view, calMonth, today, ctx }: { rows: AttRow[]; v
             if (r.kind === "woff") return <tr key={r.date} className="woff">{date}<td colSpan={5} className="center">Full day Weekly-off</td>{kebab()}</tr>;
             if (r.kind === "holiday") return <tr key={r.date} className="hol">{date}<td colSpan={5} className="center">{r.holiday || "Holiday"}</td>{kebab()}</tr>;
             if (r.kind === "leave") return <tr key={r.date} className="leave">{date}<td colSpan={5} className="center">{lv ? `${lv.type}${lv.portion === 0.5 ? ` (${lv.half})` : ""}` : r.remark || "Leave"}</td>{kebab()}</tr>;
-            if (r.kind === "wfh" || r.kind === "on_duty") return <tr key={r.date} className="wfh">{date}<td colSpan={5} className="center">{r.kind === "wfh" ? "Work From Home" : "On Duty"}</td>{kebab()}</tr>;
+            if (r.kind === "wfh" || r.kind === "on_duty") return <tr key={r.date} className="wfh">{date}<td colSpan={5} className="center">{r.kind === "wfh" ? "Work From Home" : "On Duty"}{/ - (first|second) half$/i.test(r.remark) ? ` (${r.remark.split(" - ")[1]})` : ""}</td>{kebab()}</tr>;
             if (r.kind === "absent") return <tr key={r.date} className="abs">{date}<td colSpan={5} className="center">Absent · deducted from Earned Leave</td>{kebab()}</tr>;
             if (r.kind === "none" || r.kind === "today") return <tr key={r.date} className="none">{date}<td colSpan={5} className="center">{r.kind === "today" ? "Today · No Time Entries Logged yet" : "No Time Entries Logged"}</td>{kebab()}</tr>;
             const late = (r.lateMin ?? 0) > 0;
@@ -163,5 +164,5 @@ export function AttLog({ rows, view, calMonth, today, ctx }: { rows: AttRow[]; v
 }
 
 function hasActions(d: MenuDay, ctx: Ctx) {
-  return (ctx.admin && !d.isFuture) || (d.canLeave && ctx.canApply) || (ctx.self && !d.isFuture) || (ctx.self && !d.isOff) || !!d.leave || (ctx.self && d.pending.length > 0);
+  return (ctx.admin && !d.isFuture) || (d.canLeave && ctx.canApply) || (ctx.self && !d.isFuture && (d.isOff || (!ctx.admin && ctx.rules.regularize) || ctx.rules.late || ctx.rules.early || ctx.rules.mid)) || (ctx.self && !d.isOff && (ctx.rules.wfh || ctx.rules.on_duty)) || !!d.leave || (ctx.self && d.pending.length > 0);
 }

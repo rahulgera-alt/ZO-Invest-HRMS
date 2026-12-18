@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, t } from "@/db";
+import { policyFor } from "@/lib/time-policy";
 import { fromDMY, normTime } from "@/lib/dates";
 
 /**
@@ -54,6 +55,7 @@ export async function applyCosecRows(rows: CosecRow[]) {
     if (!emp) { if (!stats.unmatched.includes(r.userName || r.userId)) stats.unmatched.push(r.userName || r.userId); continue; }
     if (emp.dateOfJoining && r.date < emp.dateOfJoining) continue;
     if (!r.punches.length) continue;
+    if (!(await policyFor(emp.id)).biometric) continue; // this person isn't tracked by the device
 
     const sorted = [...r.punches].sort();
     const punches = sorted.map((p, i) => [p, i % 2 === 0 ? "IN" : "OUT", "COSEC"] as [string, "IN" | "OUT", string]);
@@ -62,7 +64,7 @@ export async function applyCosecRows(rows: CosecRow[]) {
 
     const [cur] = await db.select().from(t.attendanceDays).where(and(eq(t.attendanceDays.employeeId, emp.id), eq(t.attendanceDays.date, r.date)));
     if (cur?.locked) { stats.skippedLocked++; continue; }
-    const webPunches = (cur?.punches ?? []).filter((p) => p[2] === "Web");
+    const webPunches = (cur?.punches ?? []).filter((p) => p[2] === "Web" || p[2] === "Remote");
     const allPunches = [...punches, ...webPunches];
     const keepRemark = cur?.remark && !/^(present|missing in|missing out|cosec issue)$/i.test(cur.remark) ? cur.remark : null;
     const remark = keepRemark ?? (lastOut ? "Present" : "Missing OUT");

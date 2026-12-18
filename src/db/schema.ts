@@ -60,6 +60,8 @@ export const employees = pgTable("employees", {
   dateOfBirth: date("date_of_birth"),
   exitDate: date("exit_date"),
   gender: text("gender"),
+  /** Time tracking policy; null = the default policy. */
+  timePolicyId: integer("time_policy_id").references((): AnyPgColumn => timePolicies.id),
   /** User ID on the COSEC biometric system; COSEC sync matches on this. */
   biometricId: text("biometric_id").unique(),
   /** Free-form extras from imports (sheet row, legacy ids). Never shown raw to employees. */
@@ -214,7 +216,18 @@ export const leaveCredits = pgTable("leave_credits", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
-export type AttendanceRequestKind = "regularize" | "wfh" | "on_duty" | "partial_day" | "comp_off";
+/** Time tracking policies: how attendance is captured and what employees may request. Rules live in src/lib/policy-config.ts. */
+export const timePolicies = pgTable("time_policies", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  config: jsonb("config").$type<Record<string, unknown>>().default({}).notNull(),
+  isDefault: integer("is_default").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type AttendanceRequestKind = "regularize" | "wfh" | "on_duty" | "partial_day" | "comp_off" | "remote";
 
 /** Employee requests that a manager/admin approves in the Inbox. */
 export const attendanceRequests = pgTable("attendance_requests", {

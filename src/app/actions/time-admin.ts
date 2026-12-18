@@ -26,7 +26,7 @@ export async function saveAttendanceSettings(_: AdminState, fd: FormData): Promi
   if (!shiftStart || !shiftEnd || shiftEnd <= shiftStart) return { error: "Shift end must be after shift start." };
   const weeklyOffs = fd.getAll("weeklyOffs").map(Number).filter((n) => n >= 0 && n <= 6);
   const before = await getSettings();
-  const value = { ...before, shiftStart, shiftEnd, graceMinutes: p.data.graceMinutes, breakMinutes: p.data.breakMinutes, compOffExpiryDays: p.data.compOffExpiryDays, weeklyOffs, webClockIn: fd.get("webClockIn") === "on" };
+  const value = { ...before, shiftStart, shiftEnd, graceMinutes: p.data.graceMinutes, breakMinutes: p.data.breakMinutes, compOffExpiryDays: p.data.compOffExpiryDays, weeklyOffs };
   const db = await getDb();
   await db.insert(t.settings).values({ key: "attendance", value }).onConflictDoUpdate({ target: t.settings.key, set: { value, updatedAt: new Date() } });
   await audit({ actorId: v.id, actorLabel: v.name }, "SETTINGS", "settings", "attendance", "Updated attendance settings",

@@ -33,6 +33,9 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
     ...(isAdmin ? [
       { label: "Time Attend Dashboard", href: "/time/dashboard", keys: "dashboard attendance summary analytics time" },
       { label: "Leave Approvals", href: "/time/leave", keys: "leave approvals pending" },
+      { label: "Time Tracking Policy", href: "/time/tracking", keys: "attendance tracking policy clock in wfh rules capture" },
+      { label: "Time Tracking Policy Allocation", href: "/time/tracking/allocation", keys: "attendance tracking policy allocation assign employees" },
+      { label: "Attendance Month View", href: "/team/attendance", keys: "attendance month grid everyone muster" },
       { label: "Reports", href: "/time/reports", keys: "reports download export csv" },
       { label: "Shifts & Holidays", href: "/time/shifts", keys: "shift holidays settings leave types" },
       { label: "Form responses (feedback & finance)", href: "/admin/forms", keys: "form responses feedback finance queries" },

@@ -107,7 +107,7 @@ export function todayBuckets(ps: Person[], days: Map<number, DayRow[]>, today: s
   for (const p of ps) {
     const r = days.get(p.id)?.find((x) => x.date === today);
     if (!r) { names.notIn.push(p.name); continue; }
-    if (r.punches.some((x) => x[2] === "Web")) names.remote.push(p.name);
+    if (r.punches.some((x) => x[2] === "Web" || x[2] === "Remote")) names.remote.push(p.name);
     if (r.kind === "holiday" || r.kind === "woff") names.off.push(p.name);
     else if (r.kind === "leave") names.leave.push(p.name);
     else if (r.kind === "wfh") names.wfh.push(p.name);

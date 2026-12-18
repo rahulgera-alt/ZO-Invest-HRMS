@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import type { Viewer } from "@/lib/auth/current";
 import { canViewRecords } from "@/lib/access";
@@ -23,6 +23,9 @@ export async function canReadFile(v: Viewer, fileId: number) {
   const db = await getDb();
   const [claim] = await db.select({ emp: t.expenseClaims.employeeId }).from(t.expenseClaims).where(eq(t.expenseClaims.receiptFileId, fileId)).limit(1);
   if (claim) return canViewRecords(v, claim.emp);
+  // Attachments on WFH / on duty requests: the employee, their manager and HR.
+  const [req] = await db.select({ emp: t.attendanceRequests.employeeId }).from(t.attendanceRequests).where(sql`${t.attendanceRequests.payload}->>'fileId' = ${String(fileId)}`).limit(1);
+  if (req) return canViewRecords(v, req.emp);
   const [f] = await db.select({ by: t.files.uploadedById }).from(t.files).where(eq(t.files.id, fileId));
   if (!f) return false;
   const [doc] = await db.select({ id: t.documents.id }).from(t.documents).where(eq(t.documents.fileId, fileId)).limit(1);

@@ -116,8 +116,8 @@ export const REPORTS: ReportDef[] = [
     desc: "Employees' web punches (In/Out) from the HRMS Web Clock-in, for the selected period.",
     run: async (from, to) => {
       const data = await dayRows(from, to);
-      return { headers: ["Employee number", "Employee", "Date", "Punch", "Time"],
-        rows: data.flatMap(({ p, days }) => days.flatMap((r) => r.punches.filter((x) => x[2] === "Web").map((x) => [p.code, p.name, fD(r.date), x[1], t5(x[0])]))) };
+      return { headers: ["Employee number", "Employee", "Date", "Punch", "Time", "Type"],
+        rows: data.flatMap(({ p, days }) => days.flatMap((r) => r.punches.filter((x) => x[2] === "Web" || x[2] === "Remote").map((x) => [p.code, p.name, fD(r.date), x[1], t5(x[0]), x[2]]))) };
     },
   },
   {
@@ -146,7 +146,7 @@ export const REPORTS: ReportDef[] = [
   {
     key: "all-requests", name: "All Attendance Requests", category: "Attendance Request Reports", range: true,
     desc: "Regularization, WFH, on duty, partial day and comp off requests with approver and status.",
-    run: (from, to) => requests(["regularize", "wfh", "on_duty", "partial_day", "comp_off"], from, to),
+    run: (from, to) => requests(["regularize", "wfh", "on_duty", "partial_day", "comp_off", "remote"], from, to),
   },
   {
     key: "leave", name: "Leave Report", category: "Leave Reports", range: true,

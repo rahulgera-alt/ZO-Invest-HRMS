@@ -27,7 +27,7 @@ export function SettingsForm({ s }: { s: AttendanceSettings }) {
           {DOW.map((d, i) => <label key={d} className="small"><input type="checkbox" name="weeklyOffs" value={i} defaultChecked={s.weeklyOffs.includes(i)} /> {d}</label>)}
         </div>
       </fieldset>
-      <label className="small"><input type="checkbox" name="webClockIn" defaultChecked={s.webClockIn} /> Allow web clock-in / clock-out (in addition to the COSEC device)</label>
+      <span className="small muted">Web clock-in is now set per policy in Attendance Tracking → Time Tracking Policy.</span>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <button className="btn pri" disabled={pending}>{pending ? "Saving…" : "Save settings"}</button><Note s={state} />
       </div>
