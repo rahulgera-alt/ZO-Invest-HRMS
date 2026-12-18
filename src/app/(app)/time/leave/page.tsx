@@ -1,116 +1,71 @@
 import Link from "next/link";
-import { and, asc, desc, eq, gte, ilike, lte, ne, or } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { asc, eq } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { requirePeopleAdmin } from "@/lib/auth/current";
-import { fD, plural } from "@/lib/fmt";
-import { filterOptions } from "@/lib/time-dash";
-import { DashFilters, DashHead } from "@/components/time/dash-ui";
-import { QuerySearch, QuerySelect } from "@/components/time/dash-filters";
-import { DecideButtons } from "@/components/time/decide";
+import { pendingYearEnd, planMembers, yearEnd } from "@/lib/leave-year-end";
+import { todayIST } from "@/lib/dates";
+import { PolicyList } from "@/components/time/policy-ui";
+import { AddLeavePlan, AssignPeople, LeavePlanTools, PlanTypes, YearEndReview } from "@/components/time/leave-plan-ui";
 
-export const metadata = { title: "Time Attend · Leave" };
+export const metadata = { title: "Leave Plans" };
 
-type SP = { dept?: string; loc?: string; type?: string; status?: string; from?: string; to?: string; q?: string; page?: string };
-const STATUS = [
-  { value: "", label: "Pending" }, { value: "approved", label: "Approved" }, { value: "rejected", label: "Rejected" },
-  { value: "cancelled", label: "Cancelled" }, { value: "recorded", label: "Recorded (no approval)" }, { value: "all", label: "All statuses" },
-];
-const PAGE = 25;
-const ok = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const istDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-
-/** Keka "Pending leave approvals": every leave request with filters, approve/reject in place. */
-export default async function TimeLeave({ searchParams }: { searchParams: Promise<SP> }) {
+/** Keka "Leave Plans": groups of leave types with quotas, assigned to employees. */
+export default async function LeavePlans({ searchParams }: { searchParams: Promise<{ p?: string; tab?: string; y?: string }> }) {
   await requirePeopleAdmin();
   const sp = await searchParams;
   const db = await getDb();
-  const status = STATUS.some((s) => s.value === sp.status) ? sp.status ?? "" : "";
-  const mgr = alias(t.employees, "mgr");
-  const actor = alias(t.employees, "actor");
-  const conds = [ne(t.employees.status, "exited")];
-  if (status === "") conds.push(eq(t.leaveRequests.status, "pending"));
-  else if (status !== "all") conds.push(eq(t.leaveRequests.status, status as "approved"));
-  if (Number(sp.dept)) conds.push(eq(t.employees.departmentId, Number(sp.dept)));
-  if (Number(sp.loc)) conds.push(eq(t.employees.locationId, Number(sp.loc)));
-  if (Number(sp.type)) conds.push(eq(t.leaveRequests.leaveTypeId, Number(sp.type)));
-  if (ok(sp.from)) conds.push(gte(t.leaveRequests.toDate, sp.from!));
-  if (ok(sp.to)) conds.push(lte(t.leaveRequests.fromDate, sp.to!));
-  if (sp.q) conds.push(or(ilike(t.employees.displayName, `%${sp.q}%`), ilike(t.employees.code, `%${sp.q}%`), ilike(t.leaveRequests.note, `%${sp.q}%`))!);
-
-  const [opts, types, rows] = await Promise.all([
-    filterOptions(),
-    db.select({ id: t.leaveTypes.id, name: t.leaveTypes.name }).from(t.leaveTypes).orderBy(asc(t.leaveTypes.sort)),
-    db.select({
-      r: t.leaveRequests, type: t.leaveTypes.name, name: t.employees.displayName, code: t.employees.code, empId: t.employees.id,
-      dept: t.departments.name, loc: t.locations.name, mgrName: mgr.displayName, mgrStatus: mgr.status, actorName: actor.displayName,
-    }).from(t.leaveRequests)
-      .innerJoin(t.employees, eq(t.leaveRequests.employeeId, t.employees.id))
-      .innerJoin(t.leaveTypes, eq(t.leaveRequests.leaveTypeId, t.leaveTypes.id))
-      .leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id))
-      .leftJoin(t.locations, eq(t.employees.locationId, t.locations.id))
-      .leftJoin(mgr, eq(t.employees.managerId, mgr.id))
-      .leftJoin(actor, eq(t.leaveRequests.decidedById, actor.id))
-      .where(and(...conds))
-      .orderBy(desc(t.leaveRequests.createdAt)),
-  ]);
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
-  const shown = rows.slice((page - 1) * PAGE, page * PAGE);
-  const pageHref = (n: number) => {
-    const q = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]);
-    q.set("page", String(n));
-    return `/time/leave?${q.toString()}`;
-  };
-  const dates = (r: typeof rows[number]["r"]) => r.fromDate === r.toDate
-    ? `${fD(r.fromDate)}${Number(r.days) === 0.5 ? ` (${r.fromSession})` : ""}`
-    : `${fD(r.fromDate)} – ${fD(r.toDate)}`;
-  const label = STATUS.find((s) => s.value === status)!.label;
-
+  const [{ plans, people }, pending, types] = await Promise.all([planMembers(), pendingYearEnd(), db.select().from(t.leaveTypes).where(eq(t.leaveTypes.active, 1)).orderBy(asc(t.leaveTypes.sort))]);
+  const cur = plans.find((p) => p.id === Number(sp.p)) ?? plans.find((p) => p.isDefault) ?? plans[0];
+  const tab = sp.tab === "employees" || sp.tab === "year-end" ? sp.tab : "configuration";
+  const members = cur ? people.filter((e) => e.planId === cur.id) : [];
+  const thisYear = Number(todayIST().slice(0, 4));
+  const year = Number(sp.y) === thisYear || Number(sp.y) === thisYear - 1 ? Number(sp.y) : pending.some((x) => x.id === cur?.id) ? thisYear - 1 : thisYear;
+  const ye = cur && tab === "year-end" ? await yearEnd(cur.id, year) : null;
+  const href = (k: string) => `/time/leave?p=${cur?.id}${k === "configuration" ? "" : `&tab=${k}`}`;
   return (
-    <div className="ta">
-      <DashHead title={status === "" ? "Pending leave approvals" : `Leave requests · ${label}`} />
-      <div className="card lv-f">
-        <DashFilters depts={opts.depts} locs={opts.locs} />
-        <QuerySelect name="type" label="Leave Type" allLabel="All Leave Types" options={types.map((x) => ({ value: String(x.id), label: x.name }))} />
-        <QuerySelect name="status" label="Leave Status" options={STATUS} />
-        <DashFilters from={sp.from ?? ""} to={sp.to ?? ""} showRange />
-        <QuerySearch placeholder="Search name, code or note" />
-      </div>
-      <section className="card">
-        <div className="lv-bar"><span className="muted">Total: {rows.length}</span></div>
-        <div className="scroll-x">
-          <table className="grid ta-table lv-t">
-            <thead><tr><th>Employee</th><th>Employee number</th><th>Department</th><th>Location</th><th>Leave dates</th><th>Leave type</th><th>Request status</th><th>Last action by</th><th>Next approver</th><th>Leave note</th><th>Actions</th></tr></thead>
-            <tbody>{shown.map((x) => {
-              const r = x.r;
-              const next = r.status !== "pending" ? "—" : x.mgrName && x.mgrStatus !== "exited" ? x.mgrName : "HR / Admin";
-              const summary = `${x.type} · ${dates(r)} (${plural(Number(r.days), "day")})`;
-              return (
-                <tr key={r.id}>
-                  <td><Link href={`/me/leave?emp=${x.empId}`}>{x.name}</Link><small>{x.dept ?? "—"}</small></td>
-                  <td>{x.code}</td><td>{x.dept ?? "—"}</td><td>{x.loc ?? "—"}</td>
-                  <td>{dates(r)}<small>{plural(Number(r.days), "Day")}</small></td>
-                  <td>{x.type}<small>Requested on {fD(istDay(r.createdAt))}</small></td>
-                  <td><span className={`pill ${r.status === "approved" || r.status === "recorded" ? "Approved" : r.status === "pending" ? "Pending" : "Rejected"}`}>{r.status[0].toUpperCase() + r.status.slice(1)}</span></td>
-                  <td>{x.actorName && r.decidedAt ? <>{x.actorName}<small>on {fD(istDay(r.decidedAt))}</small></> : <span className="muted">Not available</span>}</td>
-                  <td>{next}</td>
-                  <td><div className="clamp" title={r.note ?? ""}>{r.note || <span className="muted">—</span>}</div></td>
-                  <td>{r.status === "pending" ? <DecideButtons compact kind="leave" id={r.id} who={x.name} what="leave" summary={summary} /> : <span className="muted">—</span>}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
-          {!rows.length ? <div className="empty">{status === "" ? "No leave waiting for approval." : "No leave requests match these filters."}</div> : null}
+    <>
+      {pending.length ? (
+        <div className="lp-ban" role="status"><b>Year-end processing pending for {pending.map((p) => p.name).join(", ")}</b>
+          <p>Process {pending[0].year} so that carry forwards, encashments and new balances are correct.</p>
+          <Link href={`/time/leave?p=${pending[0].id}&tab=year-end&y=${pending[0].year}`}>View details</Link></div>
+      ) : null}
+      <div className="ta-head"><div><h2>Leave plans</h2><p className="muted tp-subt">Configure leave plans for various groups of employees</p></div><AddLeavePlan /></div>
+      {!cur ? <div className="card empty">No leave plans yet. Add one to start.</div> : (
+        <div className="tp">
+          <PolicyList base="/time/leave" heading="Leave plans" current={cur.id} items={plans.map((p) => ({ id: p.id, name: p.name, count: people.filter((e) => e.planId === p.id).length, isDefault: !!p.isDefault }))} />
+          <section className="card tp-main">
+            <div className="tp-hd">
+              <div><h3>{cur.name}{cur.isDefault ? <em>DEFAULT</em> : null}</h3><p className="muted">Jan – Dec{cur.description ? ` · ${cur.description}` : ""}</p></div>
+              <LeavePlanTools key={cur.id} plan={{ id: cur.id, name: cur.name, description: cur.description ?? "" }} isDefault={!!cur.isDefault} count={members.length} />
+            </div>
+            <div className="ta-sub tp-tabs">
+              {[["configuration", "Configuration"], ["employees", `Employees (${members.length})`], ["year-end", "Year End Processing"]].map(([k, label]) => <Link key={k} href={href(k)} className={tab === k ? "on" : ""}>{label}</Link>)}
+            </div>
+            {tab === "employees" ? (
+              <>
+                <div className="lp-bar"><AssignPeople planId={cur.id} planName={cur.name} others={people.filter((e) => e.planId !== cur.id).map((e) => ({ id: e.id, name: e.name, code: e.code, plan: plans.find((p) => p.id === e.planId)?.name ?? "no plan" }))} /></div>
+                {members.length ? (
+                  <table className="grid ta-table"><thead><tr><th>Employee</th><th>Employee number</th></tr></thead>
+                    <tbody>{members.map((e) => <tr key={e.id}><td><Link href={`/people/${e.id}`}>{e.name}</Link><small>{e.title}</small></td><td>{e.code}</td></tr>)}</tbody></table>
+                ) : <div className="empty">Nobody is on this plan yet.</div>}
+              </>
+            ) : ye ? (
+              <>
+                <div className="lp-bar lp-yrs">{[thisYear, thisYear - 1].map((y) => <Link key={y} href={`${href("year-end")}&y=${y}`} className={y === year ? "on" : ""}>{y}</Link>)}</div>
+                <YearEndReview key={`${cur.id}-${year}`} planId={cur.id} year={year} {...ye} />
+              </>
+            ) : (
+              <PlanTypes key={cur.id} planId={cur.id} people={members.length}
+                available={types.filter((x) => !cur.types.some((y) => y.type.id === x.id)).map((x) => ({ id: x.id, name: x.name, code: x.code }))}
+                rows={cur.types.map(({ pt, type }) => ({
+                  id: pt.id, name: type.name, code: type.code, kind: type.kind, active: !!type.active, configured: !!pt.configured, accrual: pt.accrual, quota: Number(pt.quota),
+                  deductsAbsence: !!pt.deductsAbsence, sandwich: !!pt.sandwich, allowHalfDay: !!pt.allowHalfDay, allowNegative: !!pt.allowNegative, requiresApproval: !!pt.requiresApproval,
+                  yearEnd: pt.yearEnd, yearEndCap: pt.yearEndCap == null ? null : Number(pt.yearEndCap),
+                }))} />
+            )}
+          </section>
         </div>
-        {pages > 1 ? (
-          <div className="lh-p">
-            {page > 1 ? <Link href={pageHref(page - 1)}>‹ Prev</Link> : null}
-            <span>Page {page} of {pages}</span>
-            {page < pages ? <Link href={pageHref(page + 1)}>Next ›</Link> : null}
-          </div>
-        ) : null}
-      </section>
-    </div>
+      )}
+    </>
   );
 }

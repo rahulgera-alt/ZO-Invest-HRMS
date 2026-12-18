@@ -62,6 +62,8 @@ export const employees = pgTable("employees", {
   gender: text("gender"),
   /** Time tracking policy; null = the default policy. */
   timePolicyId: integer("time_policy_id").references((): AnyPgColumn => timePolicies.id),
+  /** Leave plan; null = the default plan. */
+  leavePlanId: integer("leave_plan_id").references((): AnyPgColumn => leavePlans.id),
   /** User ID on the COSEC biometric system; COSEC sync matches on this. */
   biometricId: text("biometric_id").unique(),
   /** Free-form extras from imports (sheet row, legacy ids). Never shown raw to employees. */
@@ -161,6 +163,9 @@ export const leaveTypes = pgTable("leave_types", {
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   paid: integer("paid").notNull().default(1),
+  /** Category: regular | unpaid | comp_off | incident. */
+  kind: text("kind").notNull().default("regular"),
+  /** Quota and rules below are only starting values: what applies to people is set per plan in leave_plan_types. */
   accrual: accrualEnum("accrual").notNull(),
   /** monthly_upfront: days credited on the 1st (joining month prorated). annual_fixed: days per calendar year. */
   quota: text("quota").notNull().default("0"),
@@ -176,6 +181,48 @@ export const leaveTypes = pgTable("leave_types", {
   sort: integer("sort").notNull().default(0),
   active: integer("active").notNull().default(1),
 });
+
+/** A leave plan bundles leave types with a quota and year-end rule, and is assigned to employees. Year: Jan - Dec. */
+export const leavePlans = pgTable("leave_plans", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  isDefault: integer("is_default").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const leavePlanTypes = pgTable("leave_plan_types", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id").notNull().references(() => leavePlans.id, { onDelete: "cascade" }),
+  leaveTypeId: integer("leave_type_id").notNull().references(() => leaveTypes.id),
+  /** 0 = added but "Not Setup": employees don't see it yet. */
+  configured: integer("configured").notNull().default(0),
+  accrual: accrualEnum("accrual").notNull(),
+  quota: text("quota").notNull().default("0"),
+  deductsAbsence: integer("deducts_absence").notNull().default(0),
+  sandwich: integer("sandwich").notNull().default(1),
+  allowHalfDay: integer("allow_half_day").notNull().default(1),
+  allowNegative: integer("allow_negative").notNull().default(0),
+  requiresApproval: integer("requires_approval").notNull().default(1),
+  yearEnd: text("year_end").$type<"reset" | "carry" | "encash">().notNull().default("reset"),
+  /** Most days carried forward or encashed; null = all. */
+  yearEndCap: text("year_end_cap"),
+}, (t) => [uniqueIndex("leave_plan_type").on(t.planId, t.leaveTypeId)]);
+
+/** Result of year-end processing: one row per employee, leave type and year, so a year can't be processed twice. */
+export const leaveYearEnd = pgTable("leave_year_end", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id").references(() => leavePlans.id, { onDelete: "set null" }),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  leaveTypeId: integer("leave_type_id").notNull().references(() => leaveTypes.id),
+  year: integer("year").notNull(),
+  closing: text("closing").notNull(),
+  carried: text("carried").notNull(),
+  encashed: text("encashed").notNull(),
+  lapsed: text("lapsed").notNull(),
+  processedById: integer("processed_by_id").references(() => employees.id),
+  processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("leave_year_end_once").on(t.employeeId, t.leaveTypeId, t.year)]);
 
 export type LeaveDay = { date: string; portion: number; half: "" | "First Half" | "Second Half"; off: "" | "Weekly off" | "Holiday" };
 
@@ -212,6 +259,8 @@ export const leaveCredits = pgTable("leave_credits", {
   effectiveOn: date("effective_on").notNull(),
   expiresOn: date("expires_on"),
   reason: text("reason").notNull(),
+  /** manual | opening (initial adjustment) | year_end | comp_off */
+  source: text("source").notNull().default("manual"),
   createdById: integer("created_by_id").references(() => employees.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

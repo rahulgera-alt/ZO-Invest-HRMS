@@ -31,7 +31,7 @@ export default async function InboxPage({ searchParams, only }: { searchParams: 
   const leaveIds = pending.map((i) => key(i.dedupeKey)).filter((m) => m?.[1] === "leave").map((m) => Number(m![2]));
   const attIds = pending.map((i) => key(i.dedupeKey)).filter((m) => m?.[1] === "attreq").map((m) => Number(m![2]));
   const [leaves, atts] = await Promise.all([
-    leaveIds.length ? db.select({ r: t.leaveRequests, type: t.leaveTypes.name, accrual: t.leaveTypes.accrual }).from(t.leaveRequests)
+    leaveIds.length ? db.select({ r: t.leaveRequests, type: t.leaveTypes.name }).from(t.leaveRequests)
       .innerJoin(t.leaveTypes, eq(t.leaveTypes.id, t.leaveRequests.leaveTypeId)).where(inArray(t.leaveRequests.id, leaveIds)) : Promise.resolve([]),
     attIds.length ? db.select().from(t.attendanceRequests).where(inArray(t.attendanceRequests.id, attIds)) : Promise.resolve([]),
   ]);
@@ -61,7 +61,7 @@ export default async function InboxPage({ searchParams, only }: { searchParams: 
                     {el ? <span data-tip={`${el.type.name} available (accrued − consumed − pending), before this request`}>{el.type.code} balance <b className={el.available < 0 ? "neg" : ""}>{n2(el.available)}</b></span> : null}
                   </div>
                   {L.r.note ? <div className="nt">“{L.r.note}”</div> : null}
-                  {el && L.accrual === "monthly_upfront" && el.available < 0 ? <div className="nobal" style={{ marginTop: 8 }}>Balance is lower than the requested days.</div> : null}
+                  {el && L.r.leaveTypeId === el.type.id && el.available < 0 ? <div className="nobal" style={{ marginTop: 8 }}>Balance is lower than the requested days.</div> : null}
                 </div>
               ) : A ? (
                 <div><div className="who">{who} <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>· {REQUEST_KIND_NAME[A.kind]}</span></div>

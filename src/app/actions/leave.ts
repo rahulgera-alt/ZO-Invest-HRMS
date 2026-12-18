@@ -7,7 +7,7 @@ import { requireViewer } from "@/lib/auth/current";
 import { approverFor, canDecide } from "@/lib/access";
 import { audit } from "@/lib/audit";
 import { autoClose } from "@/lib/inbox";
-import { leaveBalances } from "@/lib/leave";
+import { leaveBalances, typesFor } from "@/lib/leave";
 import { getHolidays, getSettings } from "@/lib/settings";
 import { leaveDates, totalDays, round2 } from "@/lib/leave-rules";
 import { addDays, fmtDay, todayIST } from "@/lib/dates";
@@ -32,14 +32,15 @@ export async function applyLeave(_: LeaveState, fd: FormData): Promise<LeaveStat
   if (a.employeeId !== v.id && !v.isPeopleAdmin) return { error: "You can only apply leave for yourself." };
 
   const db = await getDb();
-  const [[emp], [type], settings, hol] = await Promise.all([
+  const [[emp], types, settings, hol] = await Promise.all([
     db.select().from(t.employees).where(eq(t.employees.id, a.employeeId)),
-    db.select().from(t.leaveTypes).where(and(eq(t.leaveTypes.id, a.leaveTypeId), eq(t.leaveTypes.active, 1))),
+    typesFor(a.employeeId),
     getSettings(),
     getHolidays(),
   ]);
   if (!emp || emp.status === "exited") return { error: "Employee not found." };
-  if (!type) return { error: "That leave type isn't available." };
+  const type = types.find((x) => x.id === a.leaveTypeId);
+  if (!type) return { error: "That leave type isn't in this employee's leave plan." };
 
   const today = todayIST();
   if (a.to < a.from) return { error: "The end date must be on or after the start date." };

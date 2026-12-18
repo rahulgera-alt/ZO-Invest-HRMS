@@ -19,7 +19,10 @@ const TIME_MENU: Sub[] = [
   { href: "/time/tracking", label: "Attendance Tracking", kids: [
     { href: "/time/tracking", label: "Time Tracking Policy" }, { href: "/time/tracking/allocation", label: "Time Tracking Policy Allocation" },
   ] },
-  { href: "/time/leave", label: "Leave approvals" },
+  { href: "/time/leave", label: "Leave", kids: [
+    { href: "/time/leave", label: "Leave Plans" }, { href: "/time/leave/types", label: "Leave Types" },
+    { href: "/time/leave/balances", label: "Leave Balances" }, { href: "/time/leave/adjustments", label: "Initial Adjustments" },
+  ] },
   { href: "/time/reports", label: "Reports" },
 ];
 const TIME_TABS = [
@@ -99,7 +102,7 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
-      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href === "/time/tracking" && path.startsWith("/time/tracking/")) ? "on" : ""}>{t.label}</Link>)}
+      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") ? "on" : ""}>{t.label}</Link>)}
     </div>
   );
 }

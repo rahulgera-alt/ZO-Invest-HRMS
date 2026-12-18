@@ -32,7 +32,11 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
     ...(isManager ? [{ label: "My Team", href: "/team", keys: "team reports calendar" }] : []),
     ...(isAdmin ? [
       { label: "Time Attend Dashboard", href: "/time/dashboard", keys: "dashboard attendance summary analytics time" },
-      { label: "Leave Approvals", href: "/time/leave", keys: "leave approvals pending" },
+      { label: "Leave Requests", href: "/time/leave-requests", keys: "leave approvals pending requests" },
+      { label: "Leave Plans", href: "/time/leave", keys: "leave plans quota year end processing carry forward encash" },
+      { label: "Leave Types", href: "/time/leave/types", keys: "leave types add sick maternity" },
+      { label: "Leave Balances (all employees)", href: "/time/leave/balances", keys: "leave balances adjust adjustment" },
+      { label: "Initial Leave Adjustments", href: "/time/leave/adjustments", keys: "opening balance import leave initial adjustments" },
       { label: "Time Tracking Policy", href: "/time/tracking", keys: "attendance tracking policy clock in wfh rules capture" },
       { label: "Time Tracking Policy Allocation", href: "/time/tracking/allocation", keys: "attendance tracking policy allocation assign employees" },
       { label: "Attendance Month View", href: "/team/attendance", keys: "attendance month grid everyone muster" },

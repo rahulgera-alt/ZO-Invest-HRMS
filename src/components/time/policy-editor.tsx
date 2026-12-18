@@ -10,7 +10,7 @@ export type PolicyDraft = { id: number | null; name: string; description: string
 const STEPS = ["Basic information", "Bio-metric & web clock-in", "Remote punches", "WFH / On duty", "Regularization"];
 const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
 
-function Check({ on, set, title, hint, children }: { on: boolean; set: (v: boolean) => void; title: React.ReactNode; hint?: string; children?: React.ReactNode }) {
+export function Check({ on, set, title, hint, children }: { on: boolean; set: (v: boolean) => void; title: React.ReactNode; hint?: string; children?: React.ReactNode }) {
   return (
     <div className="tp-ck">
       <label><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span>{title}{hint ? <small>{hint}</small> : null}</span></label>
@@ -28,7 +28,7 @@ function YesNo({ q, on, set, children }: { q: string; on: boolean; set: (v: bool
     </fieldset>
   );
 }
-function Num({ v, set, label, max = 366, min = 0 }: { v: number; set: (n: number) => void; label: string; max?: number; min?: number }) {
+export function Num({ v, set, label, max = 366, min = 0 }: { v: number; set: (n: number) => void; label: string; max?: number; min?: number }) {
   return <input className="inp tp-num" type="number" min={min} max={max} step={1} aria-label={label} value={v} onChange={(e) => set(Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)) || 0)))} />;
 }
 function PerSel({ v, set }: { v: Per; set: (p: Per) => void }) {

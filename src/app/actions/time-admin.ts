@@ -6,6 +6,7 @@ import { getDb, t } from "@/db";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/settings";
+import { typesFor } from "@/lib/leave";
 import { normTime, todayIST } from "@/lib/dates";
 
 export type AdminState = { ok?: string; error?: string } | undefined;
@@ -56,28 +57,6 @@ export async function deleteHoliday(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
-const TypeForm = z.object({ id: z.coerce.number().int().positive(), quota: z.coerce.number().min(0).max(366) });
-
-export async function updateLeaveType(_: AdminState, fd: FormData): Promise<AdminState> {
-  const v = await requirePeopleAdmin();
-  const p = TypeForm.safeParse(Object.fromEntries(fd));
-  if (!p.success) return { error: p.error.issues[0]?.message };
-  const db = await getDb();
-  const [before] = await db.select().from(t.leaveTypes).where(eq(t.leaveTypes.id, p.data.id));
-  if (!before) return { error: "Leave type not found." };
-  const set = {
-    quota: String(p.data.quota),
-    requiresApproval: fd.get("requiresApproval") === "on" ? 1 : 0,
-    active: fd.get("active") === "on" ? 1 : 0,
-    sandwich: fd.get("sandwich") === "on" ? 1 : 0,
-    allowNegative: fd.get("allowNegative") === "on" ? 1 : 0,
-  };
-  await db.update(t.leaveTypes).set(set).where(eq(t.leaveTypes.id, before.id));
-  const changes = Object.fromEntries(Object.entries(set).filter(([k, val]) => String((before as Record<string, unknown>)[k]) !== String(val)).map(([k, val]) => [k, { from: (before as Record<string, unknown>)[k], to: val }]));
-  await audit({ actorId: v.id, actorLabel: v.name }, "UPDATE", "leave_type", before.id, `Updated ${before.name}`, changes);
-  return done(`${before.name} saved.`);
-}
-
 const AdjForm = z.object({
   employeeId: z.coerce.number().int().positive("Pick an employee"),
   leaveTypeId: z.coerce.number().int().positive("Pick a leave type"),
@@ -91,8 +70,9 @@ export async function addLeaveAdjustment(_: AdminState, fd: FormData): Promise<A
   if (!p.success) return { error: p.error.issues[0]?.message };
   const db = await getDb();
   const [emp] = await db.select().from(t.employees).where(eq(t.employees.id, p.data.employeeId));
-  const [type] = await db.select().from(t.leaveTypes).where(eq(t.leaveTypes.id, p.data.leaveTypeId));
-  if (!emp || !type) return { error: "Employee or leave type not found." };
+  if (!emp) return { error: "Employee not found." };
+  const type = (await typesFor(emp.id)).find((x) => x.id === p.data.leaveTypeId);
+  if (!type || type.accrual === "unlimited") return { error: "That leave type can't be adjusted for this employee." };
   const isCompOff = type.accrual === "credits_only";
   const settings = await getSettings();
   const today = todayIST();

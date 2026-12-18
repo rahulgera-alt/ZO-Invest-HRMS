@@ -12,6 +12,7 @@ import { addDays, dowOf, fmtDay, normTime, nowTimeIST, secs, todayIST } from "@/
 import { REG_STATUSES, REQUEST_KIND_NAME } from "@/lib/att-constants";
 import { checkPartial, checkRegularize, checkWork, clockAccess, metres, policyFor } from "@/lib/time-policy";
 import { saveUpload } from "@/lib/files";
+import { typesFor } from "@/lib/leave";
 
 export type ActState = { ok?: string; error?: string } | undefined;
 type Punch = [string, "IN" | "OUT", string];
@@ -166,6 +167,7 @@ export async function requestAttendance(_: ActState, fd: FormData): Promise<ActS
     const bad = checkPartial(policy, a.from, String(payload.when), a.minutes, prior);
     if (bad) return { error: bad };
   } else if (a.kind === "comp_off") {
+    if (!(await compOffType(v.id))) return { error: "Comp off isn't part of your leave plan." };
     if (a.from > today) return { error: "Request comp off after you've worked the day." };
     if (!isOff(a.from)) return { error: "Comp off is only for work done on a weekly off or holiday." };
     payload.portion = a.portion === 0.5 ? 0.5 : 1;
@@ -219,6 +221,11 @@ export async function cancelAttendanceRequest(fd: FormData): Promise<{ error?: s
   return { ok: "Done" };
 }
 
+/** The comp off leave type in this person's leave plan, if it has one. */
+async function compOffType(employeeId: number) {
+  return (await typesFor(employeeId)).find((x) => x.kind === "comp_off") ?? null;
+}
+
 /** Write an approved request into the attendance day(s) it covers. */
 async function applyApproved(r: t.AttendanceRequest, byId: number, byName: string) {
   const db = await getDb();
@@ -233,11 +240,11 @@ async function applyApproved(r: t.AttendanceRequest, byId: number, byName: strin
       await upsertDay(r.employeeId, d, { remark: `${r.kind === "wfh" ? "WFH" : "On Duty"}${p.half ? ` - ${p.half}` : ""}`, note: r.reason }, byId);
     }
   } else if (r.kind === "comp_off") {
-    const [co] = await db.select().from(t.leaveTypes).where(eq(t.leaveTypes.code, "CO"));
+    const co = await compOffType(r.employeeId);
     if (co) {
       await db.insert(t.leaveCredits).values({
         employeeId: r.employeeId, leaveTypeId: co.id, days: String(p.portion ?? 1), effectiveOn: r.fromDate,
-        expiresOn: addDays(r.fromDate, settings.compOffExpiryDays), reason: `Worked on ${fmtDay(r.fromDate)}: ${r.reason}`, createdById: byId,
+        expiresOn: addDays(r.fromDate, settings.compOffExpiryDays), reason: `Worked on ${fmtDay(r.fromDate)}: ${r.reason}`, source: "comp_off", createdById: byId,
       });
     }
   }

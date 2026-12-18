@@ -8,22 +8,23 @@ import { plural } from "@/lib/fmt";
 import { Modal } from "./modal";
 import { PolicyEditor, type PolicyDraft } from "./policy-editor";
 
-const Pencil = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>;
-const Bin = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
+export const Pencil = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>;
+export const Bin = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
 
 /** Searchable policy list on the left. */
-export function PolicyList({ items, current }: { items: { id: number; name: string; count: number; isDefault: boolean }[]; current: number }) {
+export function PolicyList({ items, current, base = "/time/tracking", heading }: { base?: string; heading?: string; items: { id: number; name: string; count: number; isDefault: boolean }[]; current: number }) {
   const [q, setQ] = useState("");
   const shown = items.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <aside className="card tp-list">
-      <input className="inp" type="search" placeholder="Search" aria-label="Search policies" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="inp" type="search" placeholder="Search" aria-label="Search list" value={q} onChange={(e) => setQ(e.target.value)} />
+      {heading ? <div className="tp-lh">{heading}</div> : null}
       {shown.map((p) => (
-        <Link key={p.id} href={`/time/tracking?p=${p.id}`} className={p.id === current ? "on" : ""} aria-current={p.id === current ? "true" : undefined}>
+        <Link key={p.id} href={`${base}?p=${p.id}`} className={p.id === current ? "on" : ""} aria-current={p.id === current ? "true" : undefined}>
           <b>{p.name}</b><span>{plural(p.count, "employee")}{p.isDefault ? <em>DEFAULT</em> : null}</span>
         </Link>
       ))}
-      {shown.length ? null : <div className="empty">No policy matches.</div>}
+      {shown.length ? null : <div className="empty">Nothing matches.</div>}
     </aside>
   );
 }

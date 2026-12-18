@@ -38,12 +38,19 @@ async function main() {
   // 1. Leave types
   const types: (typeof t.leaveTypes.$inferInsert)[] = [
     { code: "EL", name: "Earned Leave", accrual: "monthly_upfront", quota: "2.5", deductsAbsence: 1, sandwich: 1, policy: EL_POLICY, sort: 1 },
-    { code: "BL", name: "Bereavement Leave", accrual: "annual_fixed", quota: "5", sandwich: 1, policy: BL_POLICY, sort: 2 },
-    { code: "CO", name: "Comp Off", accrual: "credits_only", quota: "0", sandwich: 0, policy: "Earned by working on a weekly off or holiday (approved comp-off request). Each credit expires 90 days after the day worked.", sort: 3 },
-    { code: "UL", name: "Unpaid Leave", accrual: "unlimited", quota: "0", paid: 0, sandwich: 1, policy: "Leave without pay once paid balances are used up. Deducted from salary.", sort: 4 },
+    { code: "BL", name: "Bereavement Leave", accrual: "annual_fixed", quota: "5", sandwich: 1, policy: BL_POLICY, sort: 2, kind: "incident" },
+    { code: "CO", name: "Comp Off", accrual: "credits_only", quota: "0", sandwich: 0, policy: "Earned by working on a weekly off or holiday (approved comp-off request). Each credit expires 90 days after the day worked.", sort: 3, kind: "comp_off" },
+    { code: "UL", name: "Unpaid Leave", accrual: "unlimited", quota: "0", paid: 0, sandwich: 1, policy: "Leave without pay once paid balances are used up. Deducted from salary.", sort: 4, kind: "unpaid" },
   ];
   for (const ty of types) {
     await db.insert(t.leaveTypes).values(ty).onConflictDoNothing({ target: t.leaveTypes.code });
+  }
+  const [plan] = await db.select().from(t.leavePlans).where(eq(t.leavePlans.isDefault, 1));
+  if (plan) for (const x of await db.select().from(t.leaveTypes)) {
+    await db.insert(t.leavePlanTypes).values({
+      planId: plan.id, leaveTypeId: x.id, configured: 1, accrual: x.accrual, quota: x.quota, deductsAbsence: x.deductsAbsence, sandwich: x.sandwich,
+      allowHalfDay: x.allowHalfDay, allowNegative: x.allowNegative, requiresApproval: x.requiresApproval, yearEnd: x.accrual === "monthly_upfront" ? "carry" : "reset",
+    }).onConflictDoNothing();
   }
   const typeByName = new Map((await db.select().from(t.leaveTypes)).map((x) => [x.name, x]));
 
