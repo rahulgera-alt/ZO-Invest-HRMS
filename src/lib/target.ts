@@ -11,8 +11,8 @@ export async function resolveTarget(v: Viewer, emp?: string) {
   let id = Number(emp) || v.id;
   if (!Number(emp)) {
     // "View as" choice remembered in a cookie, so it sticks across Home and the Me pages.
-    const remembered = await viewAsCookie();
-    if (remembered && (await canViewRecords(v, remembered))) id = remembered;
+    const remembered = await previewTarget(v);
+    if (remembered) id = remembered.id;
   }
   if (!(await canViewRecords(v, id))) redirect("/?denied=1");
   const db = await getDb();
@@ -31,10 +31,24 @@ export async function viewAsCookie() {
   return Number((await cookies()).get(VIEW_AS_COOKIE)?.value) || null;
 }
 
+/**
+ * The person being previewed through "View as", or null. One rule for every page and the menus:
+ * the cookie must name someone else who still exists, has not exited, and whose records this
+ * viewer may open. A stale cookie (deleted or exited person) is ignored, never half-applied.
+ */
+export async function previewTarget(v: Viewer) {
+  const id = await viewAsCookie();
+  if (!id || id === v.id) return null;
+  const db = await getDb();
+  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, id));
+  if (!e || e.status === "exited") return null;
+  if (!(await canViewRecords(v, id))) return null;
+  return e;
+}
+
 /** True while an admin/manager is previewing someone else (admin-only buttons are hidden then). */
 export async function isPreviewing(v: Viewer) {
-  const id = await viewAsCookie();
-  return !!id && id !== v.id && (await canViewRecords(v, id));
+  return !!(await previewTarget(v));
 }
 
 /**
@@ -42,12 +56,9 @@ export async function isPreviewing(v: Viewer) {
  * (their inbox, their notifications). Read-only: actions still run as the signed-in user.
  */
 export async function previewViewer(v: Viewer): Promise<Viewer | null> {
-  if (!(await isPreviewing(v))) return null;
-  const id = (await viewAsCookie())!;
-  const db = await getDb();
-  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, id));
+  const e = await previewTarget(v);
   if (!e) return null;
-  const a = await accessOf(id);
+  const a = await accessOf(e.id);
   return { id: e.id, code: e.code, name: e.displayName, email: e.email, role: e.role, isManager: a.isManager, isPeopleAdmin: a.isPeopleAdmin, via: v.via };
 }
 

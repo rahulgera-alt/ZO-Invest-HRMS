@@ -1,8 +1,8 @@
-import { redirect } from "next/navigation";
 import { asc, ne } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { requirePeopleAdmin } from "@/lib/auth/current";
-import { isPreviewing } from "@/lib/target";
+import { previewTarget } from "@/lib/target";
+import { PreviewBlock } from "@/components/preview-block";
 import { nextCode } from "@/lib/onboarding";
 import { getExitSettings } from "@/lib/exits";
 import { todayIST } from "@/lib/dates";
@@ -13,7 +13,8 @@ export const metadata = { title: "Add new employee" };
 /** Org → Dashboard → + New Employee (Keka's four-step Add New Employee). */
 export default async function AddEmployeePage() {
   const v = await requirePeopleAdmin();
-  if (await isPreviewing(v)) redirect("/");
+  const pv = await previewTarget(v);
+  if (pv) return <PreviewBlock name={pv.displayName} page="Add employee" />;
   const db = await getDb();
   const [departments, locations, managers, plans, policies, code, xs] = await Promise.all([
     db.select({ id: t.departments.id, name: t.departments.name }).from(t.departments).orderBy(asc(t.departments.name)),

@@ -131,10 +131,10 @@ export function setViewAs(id: number | null) {
 }
 
 /** Exit preview: forget the "View as" person and show your own page again. */
-export function ExitPreview() {
+export function ExitPreview({ className = "btn-w" }: { className?: string }) {
   const router = useRouter();
   const path = usePathname();
-  return <button type="button" className="btn-w" onClick={() => { setViewAs(null); router.push(path); router.refresh(); }}>Exit preview</button>;
+  return <button type="button" className={className} onClick={() => { setViewAs(null); router.push(path); router.refresh(); }}>Exit preview</button>;
 }
 
 /** "View as" pill: managers and HR open a report's Me pages (Apps Script #viewAs). */

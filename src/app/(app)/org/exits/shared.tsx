@@ -2,17 +2,13 @@ import "server-only";
 import { asc, ne } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { requirePeopleAdmin } from "@/lib/auth/current";
-import { isPreviewing } from "@/lib/target";
-import { redirect } from "next/navigation";
 import { getExitSettings } from "@/lib/exits";
 import { lookups } from "@/lib/people";
 import { InitiateExitButton } from "@/components/exits/exit-ui";
 
-/** HR only, and never while previewing someone. */
+/** HR only. While previewing someone the Exits layout shows a notice instead of these pages. */
 export async function exitAdmin() {
-  const v = await requirePeopleAdmin();
-  if (await isPreviewing(v)) redirect("/");
-  return v;
+  return requirePeopleAdmin();
 }
 
 export async function Initiate() {

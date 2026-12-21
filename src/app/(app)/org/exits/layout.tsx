@@ -1,5 +1,6 @@
 import { requireViewer } from "@/lib/auth/current";
-import { isPreviewing } from "@/lib/target";
+import { previewTarget } from "@/lib/target";
+import { PreviewBlock } from "@/components/preview-block";
 import { closeDueExits } from "@/lib/exits";
 import { SubTabs } from "@/components/nav";
 
@@ -7,7 +8,9 @@ import { SubTabs } from "@/components/nav";
 export default async function ExitsLayout({ children }: { children: React.ReactNode }) {
   const v = await requireViewer();
   await closeDueExits();
-  const admin = v.isPeopleAdmin && !(await isPreviewing(v));
+  const pv = await previewTarget(v);
+  if (v.isPeopleAdmin && pv) return <PreviewBlock name={pv.displayName} page="Exits" />;
+  const admin = v.isPeopleAdmin;
   return (
     <div className="ta">
       {admin ? <SubTabs tabs={[

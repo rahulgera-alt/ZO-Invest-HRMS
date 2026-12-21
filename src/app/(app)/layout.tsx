@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { accessOf, requireViewer } from "@/lib/auth/current";
+import { requireViewer } from "@/lib/auth/current";
 import { pendingCount } from "@/lib/inbox";
-import { viewChoices, viewAsCookie } from "@/lib/target";
+import { viewChoices } from "@/lib/target";
 import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav";
 import { TopSearch } from "@/components/top-search";
 import { NotifBell } from "@/components/notif-bell";
@@ -21,10 +21,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Date-driven steps, run on page loads so nothing has to be scheduled: exits past their last day, joiners on their joining day.
   await Promise.all([closeDueExits(), startDueJoiners()]);
   const pv = await previewViewer(v);
-  const [inbox, missing, choices, remembered, notices] = await Promise.all([pendingCount(pv ?? v), missingDays((pv ?? v).id), viewChoices(v), viewAsCookie(), notificationsFor(pv ?? v)]);
-  const current = remembered && choices.some((c) => c.id === remembered) ? remembered : null;
+  const [inbox, missing, choices, notices] = await Promise.all([pendingCount(pv ?? v), missingDays((pv ?? v).id), viewChoices(v), notificationsFor(pv ?? v)]);
+  // Same rule as every page (previewTarget): the menus never show admin links a page would refuse.
+  const current = pv?.id ?? null;
   // Previewing someone: the menus show only what they can open (no admin sections, no inbox count).
-  const nav = current && current !== v.id ? await accessOf(current) : { isManager: v.isManager, isPeopleAdmin: v.isPeopleAdmin };
+  const nav = pv ? { isManager: pv.isManager, isPeopleAdmin: pv.isPeopleAdmin } : { isManager: v.isManager, isPeopleAdmin: v.isPeopleAdmin };
   const role = [ROLES[v.role], v.isManager ? "Manager" : ""].filter(Boolean).join(" · ");
   return (
     <div className="app">

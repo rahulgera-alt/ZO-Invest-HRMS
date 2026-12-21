@@ -1,13 +1,14 @@
 import { requirePeopleAdmin } from "@/lib/auth/current";
-import { isPreviewing } from "@/lib/target";
-import { redirect } from "next/navigation";
+import { previewTarget } from "@/lib/target";
+import { PreviewBlock } from "@/components/preview-block";
 import { startDueJoiners } from "@/lib/onboarding";
 import { SubTabs } from "@/components/nav";
 
 /** Org → Onboarding (Keka): Preboarding, New Joiners, Onboarding Tasks, Task Templates, Settings. HR only. */
 export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
   const v = await requirePeopleAdmin();
-  if (await isPreviewing(v)) redirect("/");
+  const pv = await previewTarget(v);
+  if (pv) return <PreviewBlock name={pv.displayName} page="Onboarding" />;
   await startDueJoiners();
   return (
     <div className="ta">
