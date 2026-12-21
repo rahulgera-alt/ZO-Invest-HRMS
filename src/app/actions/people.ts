@@ -7,6 +7,7 @@ import { getDb, t } from "@/db";
 import { requireViewer, requirePeopleAdmin } from "@/lib/auth/current";
 import { audit, diff } from "@/lib/audit";
 import { autoClose } from "@/lib/inbox";
+import { nextCode, startOnboarding } from "@/lib/onboarding";
 
 export type FormState = { ok?: string; error?: string; fieldErrors?: Record<string, string[] | undefined>; values?: Record<string, string> } | undefined;
 
@@ -102,9 +103,8 @@ export async function createPerson(_: FormState, fd: FormData): Promise<FormStat
     const [clash] = await db.select({ id: t.employees.id }).from(t.employees).where(sql`lower(${t.employees.email}) = ${a.email}`);
     if (clash) return { values, fieldErrors: { email: ["Another employee already uses this email"] } };
   }
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(t.employees);
   const [row] = await db.insert(t.employees).values({
-    ...a, code: `ZOI-${String(Number(n) + 1).padStart(4, "0")}`, displayName: `${a.firstName} ${a.lastName}`.trim(), meta: { source: "manual" },
+    ...a, code: await nextCode(), displayName: `${a.firstName} ${a.lastName}`.trim(), meta: { source: "manual" },
   }).returning();
   await audit({ actorId: v.id, actorLabel: v.name }, "CREATE", "employee", row.id, `Added ${row.displayName} (${row.code})`);
   if (!row.email) {
@@ -114,6 +114,8 @@ export async function createPerson(_: FormState, fd: FormData): Promise<FormStat
       assigneeRole: "admin", subjectId: row.id, link: `/people/${row.id}?edit=1`, dedupeKey: `missing_email:${row.id}`,
     }).onConflictDoNothing();
   }
+  // A new joiner who hasn't started yet gets the onboarding checklist.
+  if (row.status === "onboarding") await startOnboarding(row.id, { id: v.id, name: v.name });
   revalidatePath("/", "layout");
   redirect(`/people/${row.id}`);
 }

@@ -64,6 +64,20 @@
       "when": 1797574190073,
       "tag": "0008_leave_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797838819105,
+      "tag": "0009_exits",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797839649944,
+      "tag": "0010_onboarding",
+      "breakpoints": true
     }
   ]
 }

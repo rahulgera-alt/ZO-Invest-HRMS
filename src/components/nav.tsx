@@ -30,6 +30,11 @@ const TIME_TABS = [
   { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/leave", label: "Leave" }, { href: "/time/reports", label: "Reports" },
 ];
 
+const ORG_TABS = [
+  { href: "/org/dashboard", label: "Dashboard" }, { href: "/org", label: "Employees" }, { href: "/org/tree", label: "Org chart" },
+  { href: "/org/onboarding", label: "Onboarding" }, { href: "/org/exits", label: "Exits" }, { href: "/org/documents", label: "Documents" },
+];
+
 /** Dark sidebar: icon above label, purple bar on the active item, red badge on Inbox. */
 export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: number; isManager: boolean; isAdmin: boolean; myId: number }) {
   const path = usePathname();
@@ -38,10 +43,15 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
     { href: "/me/attendance", label: "Me", icon: <I.me />, match: (p) => p.startsWith("/me") || p === `/people/${myId}`, menu: [
       { href: "/me/attendance", label: "Attendance" }, { href: "/me/leave", label: "Leave" },
     ] },
-    { href: "/inbox", label: "Inbox", icon: <I.inbox />, match: (p) => p.startsWith("/inbox"), badge: inboxCount, menu: [{ href: "/inbox", label: `Approvals${inboxCount ? ` (${inboxCount})` : ""}` }] },
+    { href: "/inbox", label: "Inbox", icon: <I.inbox />, match: (p) => p.startsWith("/inbox"), badge: inboxCount, menu: [
+      { href: "/inbox", label: `Take Action${inboxCount ? ` (${inboxCount})` : ""}` }, { href: "/inbox?tab=notifications", label: "Notifications" }, { href: "/inbox?tab=archive", label: "Archive" },
+    ] },
     ...(isManager ? [{ href: "/team", label: "My Team", icon: <I.team />, match: (p: string) => p === "/team", menu: [{ href: "/team", label: "People" }] }] : []),
     { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: [
-      { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" },
+      ...(isAdmin ? [{ href: "/org/dashboard", label: "Dashboard" }] : []),
+      { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" },
+      ...(isAdmin ? [{ href: "/org/onboarding", label: "Onboarding" }, { href: "/org/exits", label: "Exits" }] : []),
+      { href: "/org/documents", label: "Documents" },
     ] },
     ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time") || p === "/admin/time" || p.startsWith("/team/"), hideSm: true, menu: TIME_MENU }] : []),
   ];
@@ -85,11 +95,12 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path === "/") tabs = [{ href: "/", label: "Dashboard" }];
   else if (path.startsWith("/me")) tabs = [
     { href: `/me/attendance${q}`, label: "Attendance" }, { href: `/me/leave${q}`, label: "Leave" },
+    ...(path === "/me/onboarding" ? [{ href: "/me/onboarding", label: "Onboarding" }] : []),
   ];
-  else if (path.startsWith("/inbox")) tabs = [{ href: "/inbox", label: "Approvals" }];
+  else if (path.startsWith("/inbox")) tabs = [{ href: "/inbox", label: "Inbox" }];
   else if (path === "/team") tabs = [{ href: "/team", label: "People" }];
   else if (path.startsWith("/team/")) tabs = [{ href: path, label: "Attendance" }];
-  else if (path.startsWith("/org")) tabs = [{ href: "/org", label: "Directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" }];
+  else if (path.startsWith("/org")) tabs = isAdmin ? ORG_TABS : [{ href: "/org", label: "Directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" }];
   else if (path.startsWith("/people/")) tabs = [{ href: path, label: "Profile" }];
   // No Admin menu: people admin is reached from the Org directory, Home setup from the Quick Access gear.
   if (path === "/admin") tabs = [{ href: "/org", label: "Directory" }, { href: "/admin", label: "People admin" }];
@@ -102,15 +113,16 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
-      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") ? "on" : ""}>{t.label}</Link>)}
+      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") || ((t.href === "/org/exits" || t.href === "/org/onboarding" || t.href === "/org/dashboard") && path.startsWith(`${t.href}/`)) ? "on" : ""}>{t.label}</Link>)}
     </div>
   );
 }
 
 /** Underlined tabs inside a page. */
-export function SubTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
+export function SubTabs({ tabs, active }: { tabs: { href: string; label: string }[]; active?: string }) {
   const path = usePathname();
-  return <div className="ta-sub">{tabs.map((x) => <Link key={x.href} href={x.href} className={x.href === path ? "on" : ""}>{x.label}</Link>)}</div>;
+  const cur = active ?? path;
+  return <div className="ta-sub">{tabs.map((x) => <Link key={x.href} href={x.href} className={x.href === cur ? "on" : ""}>{x.label}</Link>)}</div>;
 }
 
 /** Remember the "View as" person for 12 hours (cleared by "My dashboard" or Exit preview). */

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { getSettings, getHolidays } from "@/lib/settings";
@@ -122,6 +123,20 @@ export async function buildDays(employeeId: number, start: string, end: string):
   }
   return out;
 }
+
+/**
+ * Past working days with no time entries, newest first: each one is a task in the employee's Inbox.
+ * Worked out from attendance every time, so a task goes away by itself once the day is regularized, marked or covered by leave.
+ * Days with a request waiting for the manager are left out (it's the manager's turn), and come back if it is rejected.
+ */
+export const missingDays = cache(async (employeeId: number): Promise<DayRow[]> => {
+  const db = await getDb();
+  const [e] = await db.select({ doj: t.employees.dateOfJoining, status: t.employees.status }).from(t.employees).where(eq(t.employees.id, employeeId));
+  if (!e?.doj || e.status === "exited") return []; // without a joining date we can't tell which days they should have worked
+  const today = todayIST(), year = addDays(today, -365);
+  const rows = await buildDays(employeeId, e.doj > year ? e.doj : year, addDays(today, -1));
+  return rows.filter((d) => d.kind === "none" && d.leave?.status !== "pending" && !d.requests.some((r) => r.status === "pending"));
+});
 
 export function monthStats(rows: DayRow[]) {
   const s = { present: 0, wfh: 0, on_duty: 0, leave: 0, absent: 0, late: 0, onTime: 0, avgInSec: null as number | null, avgEffMin: null as number | null, avgGrossMin: null as number | null };

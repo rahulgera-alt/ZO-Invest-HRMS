@@ -2,10 +2,10 @@ import Link from "next/link";
 import { requireViewer } from "@/lib/auth/current";
 import { celebrations } from "@/lib/people";
 import { listInbox } from "@/lib/inbox";
-import { buildDays } from "@/lib/attendance";
+import { buildDays, missingDays } from "@/lib/attendance";
 import { leaveView } from "@/lib/leave-view";
 import { activeColleagues, loadFeed, quickLinksFor } from "@/lib/feed";
-import { hms, n2, t12 } from "@/lib/fmt";
+import { hms, n2, plural, t12 } from "@/lib/fmt";
 import { I } from "@/components/icons";
 import { TimeTile, HolidayTile } from "@/components/home-tiles";
 import { QuickLinksTile } from "@/components/home/quick-links";
@@ -13,7 +13,7 @@ import { Announcements, Celebrations, Composer, FeedTabs, PostList } from "@/com
 import { ApplyLeaveProvider, ApplyLeaveButton } from "@/components/time/apply-leave";
 import { WelcomeArt } from "@/components/time/status";
 import { PreviewBar } from "@/components/time/me-header";
-import { resolveTarget } from "@/lib/target";
+import { previewViewer, resolveTarget } from "@/lib/target";
 import { clockAccess } from "@/lib/time-policy";
 
 export const metadata = { title: "Home" };
@@ -38,13 +38,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const scope = sp.feed === "dept" ? "dept" : "org";
   // "View as": Home shows the chosen person's time, leave and greeting; the feed and your inbox stay yours.
   const { emp: me, self } = await resolveTarget(v, sp.emp);
-  const [tasks, cel, feed, links, colleagues] = await Promise.all([
-    listInbox(v, "pending"),
+  // The Inbox tile follows "View as", like the badge in the side menu.
+  const iv = (await previewViewer(v)) ?? v;
+  const [tasks, missing, cel, feed, links, colleagues] = await Promise.all([
+    listInbox(iv, "pending"),
+    missingDays(iv.id),
     celebrations(),
     loadFeed(v, scope),
     quickLinksFor(),
     activeColleagues(),
   ]);
+  const todo = me.id === iv.id ? tasks.length + missing.length : 0;
   const lv = await leaveView(v, me);
   const { settings, today } = lv;
   const [todayRow] = await buildDays(me.id, today, today);
@@ -87,8 +91,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             </div>
             <div className="tile t-inbox">
               <div className="t-h"><span>Inbox</span></div>
-              <div className="ib"><b>{self ? tasks.length : 0}</b>
-                <span>{self && tasks.length ? "Tasks waiting for your approval. Please click on take action for more details." : "No tasks waiting for your approval. You are all caught up."}</span>
+              <div className="ib"><b>{todo}</b>
+                <span>{!todo ? "No tasks waiting for you. You are all caught up." : missing.length ? `${plural(missing.length, "day")} with no time entries to update${tasks.length ? `, ${plural(tasks.length, "task")} waiting for your approval` : ""}.` : "Tasks waiting for your approval. Please click on take action for more details."}</span>
                 <Link className="btn-w" href="/inbox">Take Action</Link></div>
             </div>
           </div>

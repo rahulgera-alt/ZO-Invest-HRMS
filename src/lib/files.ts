@@ -8,7 +8,7 @@ export const MAX_FILE = 4 * 1024 * 1024;
 const OK_TYPES = /^(application\/pdf|image\/(png|jpe?g|webp|gif)|application\/(msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-excel|vnd\.ms-powerpoint)|text\/(plain|csv))$/;
 
 /** Validate and store one uploaded file. Returns the file id, null for "no file", or an error string. */
-export async function saveUpload(f: FormDataEntryValue | null, byId: number): Promise<number | null | { error: string }> {
+export async function saveUpload(f: FormDataEntryValue | null, byId: number | null): Promise<number | null | { error: string }> {
   if (!f || typeof f === "string" || f.size === 0) return null;
   if (f.size > MAX_FILE) return { error: "Files must be 4 MB or smaller." };
   if (!OK_TYPES.test(f.type)) return { error: "Upload a PDF, image, Word, Excel, PowerPoint or text file." };

@@ -494,3 +494,172 @@ export const formResponses = pgTable("form_responses", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("form_responses_form").on(t.form, t.createdAt)]);
+
+/* ─────────────── Exits (Org > Exits) ─────────────── */
+
+export type ExitReviewer = { level: number; who: "manager" | "hr"; assigneeId: number | null; status: "waiting" | "pending" | "accepted" | "skipped"; byId?: number; by?: string; at?: string; note?: string };
+export type ExitSurvey = Record<string, string>;
+
+/**
+ * One resignation or termination, from request to exited (or retained / withdrawn).
+ * under_review → in_progress (serving notice, exit tasks) → exited. Retained and withdrawn end the request.
+ */
+export const exits = pgTable("exits", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  type: text("type").$type<"resignation" | "termination">().notNull(),
+  status: text("status").$type<"under_review" | "in_progress" | "exited" | "retained" | "withdrawn">().notNull().default("under_review"),
+  requestedById: integer("requested_by_id").references(() => employees.id),
+  reason: text("reason").notNull(),
+  comment: text("comment"),
+  /** Resignation / termination notice date: day one of the notice period. */
+  noticeDate: date("notice_date").notNull(),
+  noticeDays: integer("notice_days").notNull(),
+  /** As the notice period works it out. */
+  policyLwd: date("policy_lwd").notNull(),
+  /** What the employee asked for, if earlier. */
+  preferredLwd: date("preferred_lwd"),
+  lastWorkingDay: date("last_working_day").notNull(),
+  reviewers: jsonb("reviewers").$type<ExitReviewer[]>().notNull().default([]),
+  reviewNote: text("review_note"),
+  reviewedById: integer("reviewed_by_id").references(() => employees.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  rehire: text("rehire").$type<"yes" | "no" | "undecided">().notNull().default("undecided"),
+  surveyRequired: integer("survey_required").notNull().default(0),
+  survey: jsonb("survey").$type<ExitSurvey>(),
+  surveyAt: timestamp("survey_at", { withTimezone: true }),
+  /** Status to go back to if the exit is cancelled. */
+  priorStatus: text("prior_status").notNull().default("active"),
+  fnfStatus: text("fnf_status").$type<"pending" | "settled">().notNull().default("pending"),
+  fnfSettledOn: date("fnf_settled_on"),
+  fnfNote: text("fnf_note"),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  closedById: integer("closed_by_id").references(() => employees.id),
+  closeNote: text("close_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("exits_employee").on(t.employeeId), index("exits_status").on(t.status)]);
+
+/** Reusable exit checklist: copied onto every accepted exit. */
+export const exitTaskTemplates = pgTable("exit_task_templates", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description"),
+  /** Who does it: the employee, their manager, or HR. */
+  owner: text("owner").$type<"employee" | "manager" | "hr">().notNull(),
+  /** Due this many days before the last working day (0 = on the day). */
+  daysBefore: integer("days_before").notNull().default(0),
+  sort: integer("sort").notNull().default(0),
+  active: integer("active").notNull().default(1),
+});
+
+export const exitTasks = pgTable("exit_tasks", {
+  id: serial("id").primaryKey(),
+  exitId: integer("exit_id").notNull().references(() => exits.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  owner: text("owner").$type<"employee" | "manager" | "hr">().notNull(),
+  /** A person, or null for anyone in HR. */
+  assigneeId: integer("assignee_id").references(() => employees.id),
+  dueDate: date("due_date").notNull(),
+  status: text("status").$type<"not_started" | "in_progress" | "done">().notNull().default("not_started"),
+  note: text("note"),
+  completedById: integer("completed_by_id").references(() => employees.id),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  sort: integer("sort").notNull().default(0),
+}, (t) => [index("exit_tasks_exit").on(t.exitId)]);
+
+/* ─────────────── Notifications and activity ─────────────── */
+
+/** Information-only messages (Inbox → Notifications and the bell). `ref` ties them to a record, e.g. "exit:12". */
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  recipientId: integer("recipient_id").notNull().references(() => employees.id),
+  title: text("title").notNull(),
+  body: text("body"),
+  link: text("link"),
+  ref: text("ref"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("notifications_recipient").on(t.recipientId, t.createdAt), index("notifications_ref").on(t.ref)]);
+
+/** Comments and steps on any request, shown as its activity log. `ref` like "leave:5", "attreq:3", "exit:2". */
+export const activity = pgTable("activity", {
+  id: serial("id").primaryKey(),
+  ref: text("ref").notNull(),
+  actorId: integer("actor_id").references(() => employees.id),
+  actorLabel: text("actor_label").notNull(),
+  action: text("action").notNull(),
+  note: text("note"),
+  at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("activity_ref").on(t.ref, t.at)]);
+
+export type Exit = typeof exits.$inferSelect;
+export type ExitTask = typeof exitTasks.$inferSelect;
+
+/* ─────────────── Onboarding (Org > Onboarding) ─────────────── */
+
+export type CandidateDoc = { name: string; required: boolean; fileId?: number; fileName?: string; uploadedAt?: string; status: "pending" | "uploaded" | "verified" | "rejected"; note?: string };
+export type Offer = { ctc: string; joiningDate: string; letter: string };
+
+/**
+ * Preboarding: a picked candidate, before they are an employee. The same record becomes the employee
+ * ("Add as employee"), so nobody types the details twice. `token` opens their candidate portal.
+ */
+export const candidates = pgTable("candidates", {
+  id: serial("id").primaryKey(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull().default(""),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  gender: text("gender"),
+  designation: text("designation"),
+  departmentId: integer("department_id").references(() => departments.id),
+  locationId: integer("location_id").references(() => locations.id),
+  managerId: integer("manager_id").references(() => employees.id),
+  employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+  joiningDate: date("joining_date"),
+  stage: text("stage").$type<"preboarding" | "offer_released" | "offer_accepted" | "offer_declined" | "hired" | "archived">().notNull().default("preboarding"),
+  offer: jsonb("offer").$type<Offer>(),
+  offerReleasedAt: timestamp("offer_released_at", { withTimezone: true }),
+  respondedAt: timestamp("responded_at", { withTimezone: true }),
+  responseNote: text("response_note"),
+  docs: jsonb("docs").$type<CandidateDoc[]>().notNull().default([]),
+  token: text("token").notNull().unique(),
+  employeeId: integer("employee_id").references(() => employees.id),
+  archiveReason: text("archive_reason"),
+  ownerId: integer("owner_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("candidates_stage").on(t.stage)]);
+
+export const onboardingTaskTemplates = pgTable("onboarding_task_templates", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description"),
+  owner: text("owner").$type<"employee" | "manager" | "hr">().notNull(),
+  /** When it is due: days before joining, on the joining day, or days after. */
+  stage: text("stage").$type<"before_joining" | "joining_day" | "after_joining">().notNull(),
+  days: integer("days").notNull().default(0),
+  kind: text("kind").$type<"general" | "document">().notNull().default("general"),
+  sort: integer("sort").notNull().default(0),
+  active: integer("active").notNull().default(1),
+});
+
+export const onboardingTasks = pgTable("onboarding_tasks", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  owner: text("owner").$type<"employee" | "manager" | "hr">().notNull(),
+  assigneeId: integer("assignee_id").references(() => employees.id),
+  dueDate: date("due_date").notNull(),
+  kind: text("kind").$type<"general" | "document">().notNull().default("general"),
+  fileId: integer("file_id").references(() => files.id),
+  status: text("status").$type<"not_started" | "in_progress" | "done">().notNull().default("not_started"),
+  note: text("note"),
+  completedById: integer("completed_by_id").references(() => employees.id),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  sort: integer("sort").notNull().default(0),
+}, (t) => [index("onboarding_tasks_employee").on(t.employeeId)]);
+
+export type Candidate = typeof candidates.$inferSelect;
+export type OnboardingTask = typeof onboardingTasks.$inferSelect;

@@ -10,12 +10,18 @@ import { getDb, t } from "@/db";
 import { previewViewer } from "@/lib/target";
 import { WelcomeArt } from "@/components/time/status";
 import { Avatar, PersonLink, StatusTag, fmtDate, tenure, EMPLOYMENT_TYPES, ROLES } from "@/components/ui";
+import { getExitSettings, lastWorkingDay, latestExitFor, tasksFor } from "@/lib/exits";
+import { EXIT_STATUS, OWNER, TASK_STATUS } from "@/lib/exit-rules";
+import { todayIST } from "@/lib/dates";
+import { fD } from "@/lib/fmt";
+import { ProfileMenu, SurveyForm, TaskStatus, WithdrawButton } from "@/components/exits/exit-ui";
+import { SubTabs } from "@/components/nav";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: `Profile ${(await params).id}` };
 }
 
-export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
+export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; tab?: string }> }) {
   const me = await requireViewer();
   // Previewing someone: the page follows *their* access (what they could see and edit), read-only.
   const pv = await previewViewer(me);
@@ -24,7 +30,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   if (!Number.isInteger(id)) notFound();
   const p = await getPerson(v, id);
   if (!p) notFound();
-  const editing = (await searchParams).edit === "1";
+  const sq = await searchParams;
+  const editing = sq.edit === "1";
   const isSelf = v.id === p.id;
   const canEdit = !pv && (v.isPeopleAdmin || isSelf);
   const priv = "phone" in p ? (p as PersonPrivate) : null;
@@ -33,6 +40,19 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const [cred] = v.isPeopleAdmin || isSelf
     ? await (await getDb()).select({ at: t.credentials.updatedAt, last: t.credentials.lastLoginAt }).from(t.credentials).where(eq(t.credentials.employeeId, p.id))
     : [];
+
+  // Exits: the person, their manager and HR see the exit; only the person resigns, HR or the manager initiates.
+  const exitSeen = isSelf || v.isPeopleAdmin || p.managerId === v.id;
+  const xs = await getExitSettings();
+  const ex = exitSeen ? await latestExitFor(p.id) : null;
+  const open = ex && (ex.status === "under_review" || ex.status === "in_progress") ? ex : null;
+  const showExit = !!ex && (ex.status !== "withdrawn" || !isSelf);
+  const tab = sq.tab === "exit" && showExit ? "exit" : "about";
+  const resignInfo = !pv && isSelf && !open && xs.allowResign && p.status !== "exited" && priv
+    ? { reasons: xs.resignationReasons, noticeDays: xs.noticeDays[priv.employmentType], policyLwd: await lastWorkingDay(todayIST(), xs.noticeDays[priv.employmentType], xs), allowEarly: xs.allowEarlyLwd }
+    : null;
+  const initiate = !pv && !isSelf && !open && p.status !== "exited" && (v.isPeopleAdmin || p.managerId === v.id)
+    ? { people: [], resignationReasons: xs.resignationReasons, terminationReasons: xs.terminationReasons, presetId: p.id } : null;
 
   return (
     <>
@@ -53,10 +73,23 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           <StatusTag status={p.status} />
           {!isSelf && (v.isPeopleAdmin || p.managerId === v.id) ? <Link href={`/me/attendance?emp=${p.id}`} className="btn out">Attendance</Link> : null}
           {canEdit && !editing ? <Link href={`/people/${p.id}?edit=1`} className="btn pri">Edit</Link> : null}
+          <ProfileMenu resignInfo={resignInfo} initiate={initiate} />
         </div>
       </div>
 
-      {editing && canEdit ? (
+      {open ? (
+        <div className="ex-banner">
+          <span className="grow">{open.status === "under_review"
+            ? <><b>{open.type === "resignation" ? "Resignation" : "Exit"} under review.</b> {isSelf ? "Your" : `${p.name.split(" ")[0]}'s`} requested last working day is {fD(open.preferredLwd ?? open.lastWorkingDay)}.</>
+            : <><b>Serving notice period.</b> Last working day: {fD(open.lastWorkingDay)}.</>}</span>
+          {tab !== "exit" ? <Link href={`/people/${p.id}?tab=exit`} className="btn out sm">View details</Link> : null}
+          {v.isPeopleAdmin && !pv ? <Link href={`/org/exits/${open.id}`} className="btn out sm">Update details</Link> : null}
+        </div>
+      ) : null}
+      {showExit && !editing ? <SubTabs tabs={[{ href: `/people/${p.id}`, label: "About" }, { href: `/people/${p.id}?tab=exit`, label: "Exit" }]} active={tab === "exit" ? `/people/${p.id}?tab=exit` : `/people/${p.id}`} /> : null}
+      {tab === "exit" && ex ? <ExitTab ex={ex} isSelf={isSelf} ro={!!pv} admin={v.isPeopleAdmin} showStatus={xs.showStatus || !isSelf} allowWithdraw={xs.allowWithdraw} /> : null}
+
+      {tab === "exit" ? null : editing && canEdit ? (
         <>
           <PersonForm
             action={updatePerson}
@@ -120,5 +153,55 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
         </div>
       )}
     </>
+  );
+}
+
+const STAGES = [["under_review", "Under review"], ["in_progress", "Exit in progress"], ["exited", "Exited"]] as const;
+
+async function ExitTab({ ex, isSelf, ro, admin, showStatus, allowWithdraw }: { ex: NonNullable<Awaited<ReturnType<typeof latestExitFor>>>; isSelf: boolean; ro: boolean; admin: boolean; showStatus: boolean; allowWithdraw: boolean }) {
+  const tasks = await tasksFor([ex.id]);
+  const mine = tasks.filter((x) => isSelf ? x.task.owner === "employee" : true);
+  const at = STAGES.findIndex(([k]) => k === ex.status);
+  const [st, cls] = EXIT_STATUS[ex.status];
+  return (
+    <div className="cols g2">
+      <section className="card">
+        <div className="card-h"><h3>{ex.type === "resignation" ? "Resignation" : "Termination"}</h3>{showStatus ? <span className={`pill ${cls}`}>{st}</span> : null}</div>
+        <div className="card-b">
+          {at >= 0 && showStatus ? <div className="ex-stage">{STAGES.map(([k, l], i) => <span key={k} className={i < at ? "done" : i === at ? "cur" : ""}>{l}</span>)}</div> : null}
+          <dl className="dl">
+            <dt>Reason</dt><dd>{ex.reason}</dd>
+            {ex.comment ? <><dt>Comments</dt><dd>{ex.comment}</dd></> : null}
+            <dt>Notice date</dt><dd>{fD(ex.noticeDate)}</dd>
+            <dt>Notice period</dt><dd>{ex.noticeDays} days (ends {fD(ex.policyLwd)})</dd>
+            {ex.preferredLwd ? <><dt>Requested last day</dt><dd>{fD(ex.preferredLwd)}</dd></> : null}
+            <dt>Last working day</dt><dd><b>{fD(ex.lastWorkingDay)}</b></dd>
+            {showStatus && ex.reviewers.length ? <><dt>Approvals</dt><dd>{ex.reviewers.map((r) => <div key={r.level}>{r.who === "manager" ? "Reporting manager" : "HR"}: <b>{r.status === "accepted" ? `Accepted${r.by ? ` by ${r.by}` : ""}` : r.status === "pending" ? "Pending" : r.status === "skipped" ? "Not needed" : "Waiting"}</b></div>)}</dd></> : null}
+            {ex.reviewNote && (showStatus || ex.status === "retained") ? <><dt>Review note</dt><dd>{ex.reviewNote}</dd></> : null}
+            {ex.closeNote && ["retained", "withdrawn"].includes(ex.status) ? <><dt>Closed</dt><dd>{ex.closeNote}</dd></> : null}
+            {admin ? <><dt>Rehire</dt><dd>{({ yes: "Eligible", no: "Not eligible", undecided: "Not decided" })[ex.rehire]}</dd><dt>Full &amp; final</dt><dd>{ex.fnfStatus === "settled" ? `Settled ${fD(ex.fnfSettledOn!)}` : "Pending"}</dd></> : null}
+          </dl>
+          {isSelf && !ro && ex.status === "under_review" && ex.type === "resignation" && allowWithdraw ? <div style={{ marginTop: 16 }}><WithdrawButton exitId={ex.id} /></div> : null}
+        </div>
+      </section>
+      {ex.status !== "under_review" && mine.length ? (
+        <section className="card">
+          <div className="card-h"><h3>{isSelf ? "My exit tasks" : "Exit tasks"}</h3><span className="count">{mine.filter((x) => x.task.status === "done").length}/{mine.length}</span></div>
+          {mine.map(({ task, assignee }) => (
+            <div key={task.id} className="ap">
+              <div className={`avatar ${task.status === "done" ? "ok" : ""}`}>{task.status === "done" ? "✓" : "•"}</div>
+              <div><div className="who">{task.title}</div><div className="det"><span>{OWNER[task.owner]}{assignee ? ` · ${assignee}` : ""}</span><span>Due {fD(task.dueDate)}</span><span>{TASK_STATUS[task.status]}</span></div>{task.description ? <div className="muted small" style={{ marginTop: 4 }}>{task.description}</div> : null}</div>
+              {isSelf && !ro && task.owner === "employee" && ex.status === "in_progress" ? <TaskStatus id={task.id} status={task.status} compact /> : <span />}
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {isSelf && ex.surveyRequired && ex.status === "in_progress" ? (
+        <section className="card" style={{ gridColumn: "1/-1" }}>
+          <div className="card-h"><h3>Exit survey</h3>{ex.surveyAt ? <span className="pill Approved">Sent</span> : null}</div>
+          {ex.surveyAt ? <div className="card-b muted">Thank you. HR has your answers.</div> : ro ? <div className="card-b muted">Not filled yet.</div> : <SurveyForm exitId={ex.id} />}
+        </section>
+      ) : null}
+    </div>
   );
 }

@@ -7,16 +7,21 @@ import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav"
 import { TopSearch } from "@/components/top-search";
 import { NotifBell } from "@/components/notif-bell";
 import { notificationsFor } from "@/lib/notifications";
+import { missingDays } from "@/lib/attendance";
 import { previewViewer } from "@/lib/target";
 import { Toaster } from "@/components/toast";
 import { ROLES } from "@/components/ui";
 import { signOut } from "@/app/actions/auth";
+import { closeDueExits } from "@/lib/exits";
+import { startDueJoiners } from "@/lib/onboarding";
 
 /** Same shell as the Apps Script HRMS: dark 84px sidebar, 58px top bar with uppercase tabs, View as, avatar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await requireViewer();
+  // Date-driven steps, run on page loads so nothing has to be scheduled: exits past their last day, joiners on their joining day.
+  await Promise.all([closeDueExits(), startDueJoiners()]);
   const pv = await previewViewer(v);
-  const [inbox, choices, remembered, notices] = await Promise.all([pendingCount(pv ?? v), viewChoices(v), viewAsCookie(), notificationsFor(pv ?? v)]);
+  const [inbox, missing, choices, remembered, notices] = await Promise.all([pendingCount(pv ?? v), missingDays((pv ?? v).id), viewChoices(v), viewAsCookie(), notificationsFor(pv ?? v)]);
   const current = remembered && choices.some((c) => c.id === remembered) ? remembered : null;
   // Previewing someone: the menus show only what they can open (no admin sections, no inbox count).
   const nav = current && current !== v.id ? await accessOf(current) : { isManager: v.isManager, isPeopleAdmin: v.isPeopleAdmin };
@@ -25,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="app">
       <aside className="side">
         <Link href="/" className="logo" aria-label="Home">ZO</Link>
-        <SideNav inboxCount={inbox} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={v.id} />
+        <SideNav inboxCount={inbox + missing.length} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={v.id} />
         <div className="grow" />
         <ThemeButton />
       </aside>

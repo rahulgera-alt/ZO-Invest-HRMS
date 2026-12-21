@@ -143,7 +143,9 @@ function AdminRegForm({ day, employeeId, who, onClose }: { day: MenuDay; employe
 }
 
 /** ⋮ menu on one attendance day (Apps Script rowActions / openRowMenu). */
-export function DayMenu({ day, employeeId, who, self, admin, rules, onHover, onLeave }: {
+export function DayMenu({ day, employeeId, who, self, admin, rules, onHover, onLeave, quick }: {
+  /** Inbox tasks: show Regularize and Request Leave as buttons, the rest stays in the ⋮ menu. */
+  quick?: boolean;
   rules: RequestRules;
   day: MenuDay; employeeId: number; who: string; self: boolean; admin: boolean; onHover?: (el: HTMLElement) => void; onLeave?: () => void;
 }) {
@@ -191,22 +193,25 @@ export function DayMenu({ day, employeeId, who, self, admin, rules, onHover, onL
   }
   const close = () => setDlg(null);
   if (!items.length) return null;
+  const shownAsButtons = quick ? items.filter((x) => /Regulariz|^Request Leave$/.test(x.label)) : [];
+  const inMenu = items.filter((x) => !shownAsButtons.includes(x));
 
   return (
     <>
-      <button ref={btn} type="button" className={`kebab ${open ? "on" : ""}`} aria-label={`Actions for ${day.date}`} aria-haspopup="menu" aria-expanded={open} disabled={busy}
+      {shownAsButtons.map((x) => <button key={x.label} type="button" className={`btn ${x.label === "Request Leave" ? "out" : "pri"}`} onClick={x.run}>{x.label === "Request Leave" ? x.label : "Regularize"}</button>)}
+      {inMenu.length ? <button ref={btn} type="button" className={`kebab ${open ? "on" : ""}`} aria-label={`Actions for ${day.date}`} aria-haspopup="menu" aria-expanded={open} disabled={busy}
         onMouseEnter={(e) => { if (!open) onHover?.(e.currentTarget); }} onMouseLeave={onLeave}
         onClick={(e) => {
           e.stopPropagation(); onLeave?.();
           if (open) { setOpen(false); return; }
           const rc = e.currentTarget.getBoundingClientRect();
-          const h = items.length * 38 + 8;
+          const h = inMenu.length * 38 + 8;
           setPos({ top: rc.bottom + 4 + h > innerHeight ? rc.top - h - 4 : rc.bottom + 4, left: Math.max(8, rc.right - 190) });
           setOpen(true);
-        }}><I.dots /></button>
+        }}><I.dots /></button> : null}
       {open && pos ? createPortal(
         <div ref={menu} className="rmenu show" role="menu" style={{ top: pos.top, left: pos.left, minWidth: 190 }}>
-          {items.map((it) => <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} onClick={it.run}>{it.label}</button>)}
+          {inMenu.map((it) => <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} onClick={it.run}>{it.label}</button>)}
         </div>, document.body) : null}
       {dlg && dlg !== "admin" && dlg !== "cancel" ? (
         <Modal open onClose={close} title={TITLES[dlg]}><RequestForm rules={rules} kind={dlg} day={day} employeeId={employeeId} who={who} onClose={close} /></Modal>

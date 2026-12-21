@@ -46,5 +46,5 @@ export async function autoClose(dedupeKey: string, byId: number, note: string) {
 
 export function kindLabel(kind: string) {
   const [mod] = kind.split(".");
-  return ({ people: "People", leave: "Leave", attendance: "Attendance", onboarding: "Onboarding", expense: "Expenses", travel: "Travel", performance: "Performance", finance: "Finance" } as Record<string, string>)[mod] || "Task";
+  return ({ people: "People", leave: "Leave", attendance: "Attendance", onboarding: "Onboarding", expense: "Expenses", travel: "Travel", performance: "Performance", finance: "Finance", exit: "Exits" } as Record<string, string>)[mod] || "Task";
 }
