@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="app">
       <aside className="side">
         <Link href="/" className="logo" aria-label="Home">ZO</Link>
-        <SideNav inboxCount={inbox + missing.length} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={v.id} />
+        <SideNav inboxCount={inbox + missing.length} isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} myId={pv?.id ?? v.id} />
         <div className="grow" />
         <ThemeButton />
       </aside>
@@ -47,7 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <ViewAs choices={choices} myId={v.id} current={current} />
           </Suspense>
           <NotifBell items={notices} />
-          <MeMenu name={v.name} role={role} id={v.id} signOut={signOut} />
+          <MeMenu name={v.name} role={role} id={v.id} preview={pv ? { id: pv.id, name: pv.name } : null} signOut={signOut} />
         </header>
         <div className="page">{children}</div>
       </main>

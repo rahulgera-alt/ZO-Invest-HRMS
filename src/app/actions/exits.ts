@@ -11,6 +11,7 @@ import { closeExitInbox, getExitSettings, lastWorkingDay, openExitFor } from "@/
 import { hrIds, logActivity, notify } from "@/lib/notify";
 import { addDays, todayIST } from "@/lib/dates";
 import { fD } from "@/lib/fmt";
+import { isPreviewing } from "@/lib/target";
 
 type Res = { ok?: string; error?: string; id?: number };
 const done = (ok: string, id?: number): Res => { revalidatePath("/", "layout"); return { ok, id }; };
@@ -61,6 +62,7 @@ const Resign = z.object({ reason: z.string().trim().min(2, "Pick a reason").max(
 /** Profile ⋮ → Resign from job. */
 export async function resign(input: unknown): Promise<Res> {
   const v = await requireViewer();
+  if (await isPreviewing(v)) return { error: "You are previewing someone else. Only they can resign, from their own sign-in." };
   const p = Resign.safeParse(input);
   if (!p.success) return bad(p.error);
   const s = await getExitSettings();

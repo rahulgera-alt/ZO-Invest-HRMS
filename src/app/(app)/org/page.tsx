@@ -21,7 +21,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <div className="sec-title" style={{ marginTop: 0 }}>Employee directory <small>{people.length} {people.length === 1 ? "person" : "people"}</small>
-        <span className="right">{admin ? <><Link href="/admin/people/new" className="btn pri">Add employee</Link><a href={`/api/export/people${exportQs ? `?${exportQs}` : ""}`} className="btn out">Export CSV</a></> : null}</span></div>
+        <span className="right">{admin ? <><Link href="/org/add-employee" className="btn pri">Add employee</Link><a href={`/api/export/people${exportQs ? `?${exportQs}` : ""}`} className="btn out">Export CSV</a></> : null}</span></div>
 
       <form className="card card-b" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 16 }}>
         <div className="field" style={{ flex: "2 1 220px" }}>

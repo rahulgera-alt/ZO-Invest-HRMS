@@ -41,7 +41,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
   const items: Item[] = [
     { href: "/", label: "Home", icon: <I.home />, match: (p) => p === "/" },
     { href: "/me/attendance", label: "Me", icon: <I.me />, match: (p) => p.startsWith("/me") || p === `/people/${myId}`, menu: [
-      { href: "/me/attendance", label: "Attendance" }, { href: "/me/leave", label: "Leave" },
+      { href: "/me/attendance", label: "Attendance" }, { href: "/me/leave", label: "Leave" }, { href: `/people/${myId}`, label: "Profile" },
     ] },
     { href: "/inbox", label: "Inbox", icon: <I.inbox />, match: (p) => p.startsWith("/inbox"), badge: inboxCount, menu: [
       { href: "/inbox", label: `Take Action${inboxCount ? ` (${inboxCount})` : ""}` }, { href: "/inbox?tab=notifications", label: "Notifications" }, { href: "/inbox?tab=archive", label: "Archive" },
@@ -110,7 +110,7 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path.startsWith("/time")) tabs = TIME_TABS;
   if (path.startsWith("/forms/")) tabs = [{ href: "/forms/feedback", label: "Feedback Box" }, { href: "/forms/finance", label: "Finance Helpdesk" }];
   if (path === "/admin/forms") tabs = [{ href: "/admin/forms", label: "Form responses" }];
-  if (path === "/admin/people/new") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
+  if (path === "/org/add-employee") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
   return (
     <div className="tabs" id="topTabs">
       {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") || ((t.href === "/org/exits" || t.href === "/org/onboarding" || t.href === "/org/dashboard") && path.startsWith(`${t.href}/`)) ? "on" : ""}>{t.label}</Link>)}
@@ -180,7 +180,7 @@ export function ThemeButton() {
 }
 
 /** Avatar in the top bar; opens My profile / Sign out. */
-export function MeMenu({ name, role, id, signOut }: { name: string; role: string; id: number; signOut: () => Promise<void> }) {
+export function MeMenu({ name, role, id, preview, signOut }: { name: string; role: string; id: number; preview?: { id: number; name: string } | null; signOut: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -196,6 +196,7 @@ export function MeMenu({ name, role, id, signOut }: { name: string; role: string
       </button>
       <div className={`rmenu ${open ? "show" : ""}`}>
         <div className="lbl"><b>{name}</b>{role}</div>
+        {preview ? <Link href={`/people/${preview.id}`} onClick={() => setOpen(false)}>{preview.name}&apos;s profile (previewing)</Link> : null}
         <Link href={`/people/${id}`} onClick={() => setOpen(false)}>My profile</Link>
         <form action={signOut}><button>Sign out</button></form>
       </div>

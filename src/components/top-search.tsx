@@ -43,7 +43,7 @@ export function TopSearch({ isAdmin, isManager }: { isAdmin: boolean; isManager:
       { label: "Reports", href: "/time/reports", keys: "reports download export csv" },
       { label: "Shifts & Holidays", href: "/time/shifts", keys: "shift holidays settings leave types" },
       { label: "Form responses (feedback & finance)", href: "/admin/forms", keys: "form responses feedback finance queries" },
-      { label: "Add Employee", href: "/admin/people/new", keys: "add new employee hire onboard" },
+      { label: "Add Employee", href: "/org/add-employee", keys: "add new employee hire onboard" },
     ] : []),
   ];
   const term = q.trim().toLowerCase();

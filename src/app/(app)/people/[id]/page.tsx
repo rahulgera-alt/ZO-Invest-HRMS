@@ -48,7 +48,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const open = ex && (ex.status === "under_review" || ex.status === "in_progress") ? ex : null;
   const showExit = !!ex && (ex.status !== "withdrawn" || !isSelf);
   const tab = sq.tab === "exit" && showExit ? "exit" : "about";
-  const resignInfo = !pv && isSelf && !open && xs.allowResign && p.status !== "exited" && priv
+  const resignInfo = isSelf && !open && xs.allowResign && p.status !== "exited" && priv
     ? { reasons: xs.resignationReasons, noticeDays: xs.noticeDays[priv.employmentType], policyLwd: await lastWorkingDay(todayIST(), xs.noticeDays[priv.employmentType], xs), allowEarly: xs.allowEarlyLwd }
     : null;
   const initiate = !pv && !isSelf && !open && p.status !== "exited" && (v.isPeopleAdmin || p.managerId === v.id)
@@ -73,7 +73,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           <StatusTag status={p.status} />
           {!isSelf && (v.isPeopleAdmin || p.managerId === v.id) ? <Link href={`/me/attendance?emp=${p.id}`} className="btn out">Attendance</Link> : null}
           {canEdit && !editing ? <Link href={`/people/${p.id}?edit=1`} className="btn pri">Edit</Link> : null}
-          <ProfileMenu resignInfo={resignInfo} initiate={initiate} />
+          <ProfileMenu resignInfo={resignInfo} initiate={initiate} preview={pv ? pv.name : null} />
         </div>
       </div>
 

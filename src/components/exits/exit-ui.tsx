@@ -37,7 +37,8 @@ export type ResignInfo = { reasons: string[]; policyLwd: string; noticeDays: num
 export type InitiateInfo = { people: { id: number; name: string }[]; resignationReasons: string[]; terminationReasons: string[]; presetId?: number };
 
 /** The ⋮ on a profile: Resign from job (your own), Initiate exit (HR / manager, someone else's). */
-export function ProfileMenu({ resignInfo, initiate, extra }: { resignInfo?: ResignInfo | null; initiate?: InitiateInfo | null; extra?: { label: string; href: string }[] }) {
+/** preview: you are previewing this person; the form opens so you see their view, but nothing can be submitted. */
+export function ProfileMenu({ resignInfo, initiate, extra, preview }: { resignInfo?: ResignInfo | null; initiate?: InitiateInfo | null; extra?: { label: string; href: string }[]; preview?: string | null }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [dlg, setDlg] = useState<"resign" | "exit" | null>(null);
@@ -63,13 +64,13 @@ export function ProfileMenu({ resignInfo, initiate, extra }: { resignInfo?: Resi
         <div ref={menu} className="rmenu show" role="menu" style={{ top: pos.top, left: pos.left, minWidth: 200, position: "fixed" }}>
           {items.map((it) => <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} onClick={() => { setOpen(false); it.run(); }}>{it.label}</button>)}
         </div>, document.body) : null}
-      {dlg === "resign" && resignInfo ? <ResignForm info={resignInfo} onClose={() => setDlg(null)} /> : null}
+      {dlg === "resign" && resignInfo ? <ResignForm info={resignInfo} preview={preview} onClose={() => setDlg(null)} /> : null}
       {dlg === "exit" && initiate ? <InitiateForm info={initiate} onClose={() => setDlg(null)} /> : null}
     </>
   );
 }
 
-function ResignForm({ info, onClose }: { info: ResignInfo; onClose: () => void }) {
+function ResignForm({ info, onClose, preview }: { info: ResignInfo; onClose: () => void; preview?: string | null }) {
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [lwd, setLwd] = useState(info.policyLwd);
@@ -78,6 +79,7 @@ function ResignForm({ info, onClose }: { info: ResignInfo; onClose: () => void }
   return (
     <Modal open onClose={onClose} title="Resign from job">
       <div className="modal-b regf">
+        {preview ? <div className="ex-banner"><span>You are previewing <b>{preview}</b>. This is what they see; only {preview} can submit a resignation from their own sign-in.</span></div> : null}
         <div className="cur">Your notice period is <b>{info.noticeDays} days</b>. As per that, your last working day is <b>{fD(info.policyLwd)}</b>. Your manager and HR review the request before it is final.</div>
         <div><label htmlFor="rs-r">Reason for leaving <span className="req">*</span></label>
           <select className="inp" id="rs-r" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Select a reason</option>{info.reasons.map((r) => <option key={r}>{r}</option>)}</select></div>
@@ -87,7 +89,7 @@ function ResignForm({ info, onClose }: { info: ResignInfo; onClose: () => void }
         <div><label htmlFor="rs-c">Comments <span className="req">*</span></label>
           <textarea className="inp" id="rs-c" maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Share a note with your manager" /></div>
       </div>
-      <Foot onClose={onClose} busy={busy} label="Submit resignation" danger off={!reason || comment.trim().length < 3}
+      <Foot onClose={onClose} busy={busy} label="Submit resignation" danger off={!!preview || !reason || comment.trim().length < 3}
         go={() => run(() => resign({ reason, comment, preferredLwd: lwd === info.policyLwd ? "" : lwd }), () => { onClose(); router.refresh(); })} />
     </Modal>
   );

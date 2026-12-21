@@ -1472,3 +1472,37 @@ span.req{display:inline;padding:0;border:0;color:var(--bad);background:none;grid
 .top .tabs a,.top .tabs span{white-space:nowrap;flex:none}
 .top .ts{flex:0 1 auto;min-width:150px}
 @media (max-width:1250px){.top .tabs{gap:16px;margin-left:6px}.top .ts kbd{display:none}}
+
+/* ===== Add New Employee wizard ===== */
+.ae{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:-6px 0 0;min-height:calc(100vh - 120px)}
+.ae-top{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line)}
+.ae-top h2{margin:0;font-size:17px;font-weight:500}
+.ae-x{font-size:26px;line-height:1;color:var(--muted);text-decoration:none}
+.ae-x:hover{color:var(--text)}
+.ae-bar{display:flex;align-items:center;gap:16px;padding:12px 22px;border-bottom:1px solid var(--line);box-shadow:0 4px 10px rgba(20,20,40,.04);position:sticky;top:58px;background:var(--card);z-index:5}
+.ae-steps{display:flex;gap:6px 30px;list-style:none;margin:0 auto;padding:0;flex-wrap:wrap;justify-content:center}
+.ae-steps button{display:flex;align-items:center;gap:10px;background:none;border:0;padding:4px 0;font:inherit;font-size:11.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);cursor:pointer}
+.ae-steps button:disabled{cursor:default}
+.ae-steps .n{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.ae-steps li.on button{color:var(--text);font-weight:600}
+.ae-steps li.on .n{background:var(--pri);border-color:var(--pri);color:#fff}
+.ae-steps li.done .n{border-color:var(--ok);color:var(--ok)}
+.ae-acts{display:flex;gap:10px;flex:none}
+.ae-body{max-width:760px;margin:0 auto;padding:26px 22px 60px}
+.ae-body h3{font-size:15px;font-weight:600;margin:26px 0 14px}
+.ae-body h3:first-child{margin-top:0}
+.ae-g1{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:16px}
+.ae-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.ae-f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ae-f label{font-size:12.5px;color:var(--text)}
+.ae-f .req{color:var(--bad);margin-left:2px}
+.ae-f.bad .inp{border-color:var(--bad)}
+.ae-err{color:var(--bad);font-size:11.5px}
+.ae-f small.muted{font-size:11.5px}
+.ae-tg{display:flex;gap:10px;align-items:flex-start;margin:14px 0;cursor:pointer}
+.ae-tg input{margin-top:3px;accent-color:var(--pri)}
+.ae-tg span{display:flex;flex-direction:column;font-size:13px}
+.ae-tg small{color:var(--muted);font-size:11.5px}
+.ae-body .cur{margin-top:18px}
+.ae-review{margin-top:6px}
+@media (max-width:760px){.ae-bar{flex-direction:column;align-items:stretch;top:0}.ae-steps{gap:8px 16px}.ae-steps button{font-size:10.5px}.ae-acts{justify-content:flex-end}.ae-g2{grid-template-columns:minmax(0,1fr)}}

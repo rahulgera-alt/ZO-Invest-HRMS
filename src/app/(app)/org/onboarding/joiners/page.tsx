@@ -34,7 +34,7 @@ export default async function Joiners({ searchParams }: { searchParams: Promise<
           <QuerySelect name="dept" label="Department" options={opts.depts} allLabel="All departments" />
           <QuerySelect name="loc" label="Location" options={opts.locs} allLabel="All locations" />
           <QuerySearch placeholder="Search" />
-          <Link href="/admin/people/new" className="btn out">+ Add employee directly</Link>
+          <Link href="/org/add-employee" className="btn out">+ Add employee directly</Link>
         </div></div>
       {groups.map((g) => {
         const items = list.filter((r) => bucket(r.e.dateOfJoining) === g);

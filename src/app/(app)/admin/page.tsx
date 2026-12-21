@@ -73,7 +73,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="sec-title">Team <small>Click a name to open that member&apos;s attendance</small>
-        <span className="right"><Link className="btn pri" href="/admin/people/new">Add employee</Link><a className="btn out" href="/api/export/people">Export CSV</a></span></div>
+        <span className="right"><Link className="btn pri" href="/org/add-employee">Add employee</Link><a className="btn out" href="/api/export/people">Export CSV</a></span></div>
       <div className="card scroll-x"><table className="grid"><thead><tr>
         <th>Employee</th><th>DOJ</th><th className="num" data-tip="Prorated till Dec">Annual quota</th><th className="num">Accrued</th><th className="num">Consumed</th><th className="num">Available</th><th className="num">Pending</th><th className="num">{otherName} left</th>
         <th className="num">Present MTD</th><th className="num">WFH</th><th className="num">Absent</th><th className="num">Late</th><th>Avg first IN</th></tr></thead>
