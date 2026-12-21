@@ -26,6 +26,12 @@ export async function canReadFile(v: Viewer, fileId: number) {
   // Attachments on WFH / on duty requests: the employee, their manager and HR.
   const [req] = await db.select({ emp: t.attendanceRequests.employeeId }).from(t.attendanceRequests).where(sql`${t.attendanceRequests.payload}->>'fileId' = ${String(fileId)}`).limit(1);
   if (req) return canViewRecords(v, req.emp);
+  // Resumes in Hire: HR, the job's hiring team and the candidate's interviewers.
+  const [res] = await db.select({ a: t.applications, j: t.jobs }).from(t.applications).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id)).where(eq(t.applications.resumeFileId, fileId)).limit(1);
+  if (res) {
+    const { canSeeApplication } = await import("@/lib/hire");
+    return canSeeApplication(v, res.a, res.j);
+  }
   const [f] = await db.select({ by: t.files.uploadedById }).from(t.files).where(eq(t.files.id, fileId));
   if (!f) return false;
   const [doc] = await db.select({ id: t.documents.id }).from(t.documents).where(eq(t.documents.fileId, fileId)).limit(1);

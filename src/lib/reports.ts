@@ -8,14 +8,15 @@ import { REQUEST_KIND_NAME } from "@/lib/att-constants";
 import { hm } from "@/lib/dates";
 import { fD, n2 } from "@/lib/fmt";
 import { ORG_REPORTS } from "@/lib/org-reports";
+import { HIRE_REPORTS } from "@/lib/hire-reports";
 
 /** Keka-style report catalogue. Every report = a date range in, a table (headers + rows) out; the same table is previewed and downloaded. */
 
 export type Table = { headers: string[]; rows: (string | number)[][] };
 export type ReportDef = { key: string; name: string; category: Category; desc: string; range: boolean; run: (from: string, to: string) => Promise<Table> };
-export type Category = "Attendance Reports" | "Punctuality Reports" | "Attendance Request Reports" | "Leave Reports" | "Employee Reports" | "Onboarding Reports" | "Exit Reports";
+export type Category = "Attendance Reports" | "Punctuality Reports" | "Attendance Request Reports" | "Leave Reports" | "Employee Reports" | "Onboarding Reports" | "Exit Reports" | "Hiring Reports";
 /** Org → Dashboard → Reports. */
-export const ORG_CATEGORIES: Category[] = ["Employee Reports", "Onboarding Reports", "Exit Reports"];
+export const ORG_CATEGORIES: Category[] = ["Employee Reports", "Hiring Reports", "Onboarding Reports", "Exit Reports"];
 export const CATEGORIES: Category[] = ["Attendance Reports", "Punctuality Reports", "Attendance Request Reports", "Leave Reports", "Employee Reports"];
 
 const istDay = (d: Date | null | undefined) => (d ? fD(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })) : "");
@@ -226,8 +227,9 @@ function addDay(s: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export const reportByKey = (k: string) => REPORTS.find((r) => r.key === k) ?? ORG_REPORTS.find((r) => r.key === k);
-export const orgReports = () => [...REPORTS.filter((r) => r.category === "Employee Reports"), ...ORG_REPORTS];
+export const reportByKey = (k: string) => REPORTS.find((r) => r.key === k) ?? ORG_REPORTS.find((r) => r.key === k) ?? HIRE_REPORTS.find((r) => r.key === k);
+export const orgReports = () => [...REPORTS.filter((r) => r.category === "Employee Reports"), ...ORG_REPORTS, ...HIRE_REPORTS];
+export const hireReports = () => HIRE_REPORTS;
 
 const cell = (v: unknown) => {
   let s = v == null ? "" : String(v);

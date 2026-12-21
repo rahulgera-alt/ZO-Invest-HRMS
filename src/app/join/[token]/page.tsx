@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { inr } from "@/lib/hire-rules";
 import { getDb, t } from "@/db";
 import { getOnboardingSettings } from "@/lib/onboarding";
 import { fD } from "@/lib/fmt";
@@ -33,7 +34,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
             <h2>Your offer</h2>
             {!c.offer ? <p className="muted">Your offer letter will appear here once HR releases it. You can upload your documents in the meantime.</p> : (
               <>
-                <div className="join-meta"><span>CTC <b>{c.offer.ctc}</b></span><span>Joining <b>{fD(c.offer.joiningDate)}</b></span>{c.designation ? <span>Role <b>{c.designation}</b></span> : null}</div>
+                <div className="join-meta"><span>CTC <b>{inr(c.offer.ctc)}</b></span><span>Joining <b>{fD(c.offer.joiningDate)}</b></span>{c.designation ? <span>Role <b>{c.designation}</b></span> : null}</div>
                 <div className="onb-letter">{c.offer.letter}</div>
                 {c.stage === "offer_released" ? <PortalRespond token={token} /> : c.stage === "offer_accepted" ? <div className="ex-banner" style={{ background: "var(--ok-soft)" }}><b>You accepted this offer.</b> We look forward to seeing you on {fD(c.offer.joiningDate)}.</div>
                   : c.stage === "offer_declined" ? <div className="ex-banner">You declined this offer. Contact HR if you change your mind.</div> : null}

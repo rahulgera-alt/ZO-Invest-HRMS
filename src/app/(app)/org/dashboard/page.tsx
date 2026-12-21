@@ -66,6 +66,7 @@ export default async function OrgDashboard({ searchParams }: { searchParams: Pro
             <Link href="/org/add-employee">+ New employee</Link><Link href="/org">Org directory</Link>
             <Link href="/org/onboarding">+ New candidate (preboarding)</Link><Link href="/org/tree">Org tree</Link>
             <Link href="/org/exits/process">Exit process</Link><Link href="/org/onboarding/joiners">New joiners</Link>
+            <Link href="/hire/jobs">Hire · Jobs</Link><Link href="/hire/requisitions">Requisitions</Link>
           </div>
           <h3 className="od-h">Quick reports</h3>
           <div className="od-grid">

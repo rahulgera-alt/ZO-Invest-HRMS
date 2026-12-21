@@ -8,11 +8,11 @@ import { missingDays, type DayRow } from "@/lib/attendance";
 import { activityFor } from "@/lib/notify";
 import { REQUEST_KIND_NAME } from "@/lib/att-constants";
 
-export type Group = "leave" | "attendance" | "timesheet" | "onboarding" | "exit" | "people" | "other";
+export type Group = "leave" | "attendance" | "timesheet" | "onboarding" | "exit" | "hire" | "people" | "other";
 export const GROUPS: Record<Group, string> = {
-  leave: "Leave", attendance: "Attendance requests", timesheet: "Missing time entries", onboarding: "Onboarding", exit: "Exits", people: "People", other: "Others",
+  leave: "Leave", attendance: "Attendance requests", timesheet: "Missing time entries", onboarding: "Onboarding", exit: "Exits", hire: "Hiring", people: "People", other: "Others",
 };
-const groupOf = (kind: string): Group => kind.startsWith("leave.") ? "leave" : kind.startsWith("attendance.") ? "attendance" : kind.startsWith("exit.") ? "exit" : kind.startsWith("onboarding.") ? "onboarding" : kind.startsWith("people.") ? "people" : "other";
+const groupOf = (kind: string): Group => kind.startsWith("leave.") ? "leave" : kind.startsWith("attendance.") ? "attendance" : kind.startsWith("exit.") ? "exit" : kind.startsWith("onboarding.") ? "onboarding" : kind.startsWith("hire.") ? "hire" : kind.startsWith("people.") ? "people" : "other";
 
 type Row = Awaited<ReturnType<typeof listInbox>>[number];
 export type LogLine = { at: Date; who: string; what: string; note?: string | null };
@@ -26,6 +26,14 @@ export async function refOf(it: { id: number; dedupeKey: string | null; link: st
   const k = it.dedupeKey ?? "";
   let m = /^(leave|attreq):(\d+)$/.exec(k);
   if (m) return `${m[1]}:${m[2]}`;
+  m = /^requisition:(\d+)$/.exec(k);
+  if (m) return `requisition:${m[1]}`;
+  m = /^feedback:(\d+):\d+$/.exec(k);
+  if (m) {
+    const db = await getDb();
+    const [x] = await db.select({ a: t.interviews.applicationId }).from(t.interviews).where(eq(t.interviews.id, Number(m[1])));
+    if (x) return `application:${x.a}`;
+  }
   m = /^exit(?:review|survey):(\d+)/.exec(k);
   if (m) return `exit:${m[1]}`;
   m = /^exittask:(\d+)$/.exec(k);

@@ -3,6 +3,11 @@ import { requirePeopleAdmin } from "@/lib/auth/current";
 import { reportByKey } from "@/lib/reports";
 import { ReportView } from "@/components/reports/report-view";
 
+export async function generateMetadata({ params }: { params: Promise<{ key: string }> }) {
+  const rep = reportByKey((await params).key);
+  return { title: rep ? `Report · ${rep.name}` : "Report" };
+}
+
 /** One report: pick the dates, preview the rows on screen, download the CSV. */
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ from?: string; to?: string }> }) {
   await requirePeopleAdmin();

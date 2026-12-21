@@ -30,6 +30,39 @@ const TIME_TABS = [
   { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/leave", label: "Leave" }, { href: "/time/reports", label: "Reports" },
 ];
 
+const HIRE_TABS = [
+  { href: "/hire", label: "Home" }, { href: "/hire/jobs", label: "Jobs" }, { href: "/hire/candidates", label: "Candidates" }, { href: "/hire/interviews", label: "Interviews" },
+  { href: "/hire/requisitions", label: "Requisitions" }, { href: "/hire/preboarding", label: "Preboarding" }, { href: "/hire/reports", label: "Reports" },
+  { href: "/hire/career", label: "Career site" }, { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/settings", label: "Settings" },
+];
+/** Admin Org flyout with Keka's nested submenus. */
+const ORG_ADMIN_MENU: Sub[] = [
+  { href: "/org/dashboard", label: "Dashboard", kids: [{ href: "/org/dashboard", label: "Overview" }, { href: "/org/dashboard/reports", label: "Reports" }] },
+  { href: "/org", label: "Employees", kids: [{ href: "/org", label: "Employee directory" }, { href: "/org/add-employee", label: "Add employee" }] },
+  { href: "/org/tree", label: "Org chart" },
+  { href: "/hire", label: "Hiring", kids: [
+    { href: "/hire", label: "Hire home" }, { href: "/hire/jobs", label: "Jobs" }, { href: "/hire/candidates", label: "Candidates" },
+    { href: "/hire/requisitions", label: "Requisitions" }, { href: "/hire/interviews", label: "Interviews" }, { href: "/hire/reports", label: "Hiring reports" },
+  ] },
+  { href: "/org/onboarding", label: "Onboarding", kids: [
+    { href: "/org/onboarding", label: "Preboarding" }, { href: "/org/onboarding/joiners", label: "New Joiners" }, { href: "/org/onboarding/offers", label: "Past Offers" },
+    { href: "/org/onboarding/tasks", label: "Onboarding Tasks" }, { href: "/org/onboarding/templates", label: "Task Templates" },
+    { href: "/org/onboarding/bgv", label: "Background Verification" }, { href: "/org/onboarding/archived", label: "Archived" }, { href: "/org/onboarding/settings", label: "Settings" },
+  ] },
+  { href: "/org/exits", label: "Exits", kids: [
+    { href: "/org/exits", label: "Summary" }, { href: "/org/exits/process", label: "Exit Process" }, { href: "/org/exits/reverted", label: "Reverted Exits" },
+    { href: "/org/exits/tasks", label: "Task Tracking" }, { href: "/org/exits/templates", label: "Task Templates" }, { href: "/org/exits/survey", label: "Exit Survey" }, { href: "/org/exits/settings", label: "Exit Settings" },
+  ] },
+  { href: "/org/documents", label: "Documents" },
+];
+const HIRE_MENU: Sub[] = [
+  { href: "/hire", label: "Home" }, { href: "/hire/jobs", label: "Jobs" }, { href: "/hire/candidates", label: "Candidates", kids: [
+    { href: "/hire/candidates?tab=my", label: "My candidates" }, { href: "/hire/candidates?tab=all", label: "All candidates" }, { href: "/hire/candidates?tab=pool", label: "Talent Pool" },
+    { href: "/hire/candidates?tab=archived", label: "Archived" }, { href: "/hire/candidates?tab=duplicates", label: "Duplicates" },
+  ] },
+  { href: "/hire/interviews", label: "Interviews" }, { href: "/hire/requisitions", label: "Requisitions" }, { href: "/hire/preboarding", label: "Preboarding" },
+  { href: "/hire/reports", label: "Reports" }, { href: "/hire/career", label: "Career site" }, { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/settings", label: "Settings" },
+];
 const ORG_TABS = [
   { href: "/org/dashboard", label: "Dashboard" }, { href: "/org", label: "Employees" }, { href: "/org/tree", label: "Org chart" },
   { href: "/org/onboarding", label: "Onboarding" }, { href: "/org/exits", label: "Exits" }, { href: "/org/documents", label: "Documents" },
@@ -47,11 +80,11 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
       { href: "/inbox", label: `Take Action${inboxCount ? ` (${inboxCount})` : ""}` }, { href: "/inbox?tab=notifications", label: "Notifications" }, { href: "/inbox?tab=archive", label: "Archive" },
     ] },
     ...(isManager ? [{ href: "/team", label: "My Team", icon: <I.team />, match: (p: string) => p === "/team", menu: [{ href: "/team", label: "People" }] }] : []),
-    { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: [
-      ...(isAdmin ? [{ href: "/org/dashboard", label: "Dashboard" }] : []),
-      { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" },
-      ...(isAdmin ? [{ href: "/org/onboarding", label: "Onboarding" }, { href: "/org/exits", label: "Exits" }] : []),
-      { href: "/org/documents", label: "Documents" },
+    { href: "/org", label: "Org", icon: <I.org />, match: (p) => p.startsWith("/org") || (p.startsWith("/people/") && p !== `/people/${myId}`), hideSm: true, menu: isAdmin ? ORG_ADMIN_MENU : [
+      { href: "/org", label: "Employee directory" }, { href: "/org/tree", label: "Org chart" }, { href: "/org/documents", label: "Documents" },
+    ] },
+    { href: isAdmin ? "/hire" : "/hire/refer", label: "Hire", icon: <I.hire />, match: (p: string) => p.startsWith("/hire"), hideSm: true, menu: isAdmin ? HIRE_MENU : [
+      { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/interviews", label: "My interviews" }, ...(isManager ? [{ href: "/hire/requisitions", label: "Requisitions" }] : []),
     ] },
     ...(isAdmin ? [{ href: "/time/dashboard", label: "Time Attend", icon: <I.alarm />, match: (p: string) => p.startsWith("/time") || p === "/admin/time" || p.startsWith("/team/"), hideSm: true, menu: TIME_MENU }] : []),
   ];
@@ -86,7 +119,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
 }
 
 /** Uppercase tabs in the top bar, per section (Apps Script #topTabs). */
-export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) {
+export function TopTabs({ isAdmin, isManager }: { isManager?: boolean; isAdmin: boolean }) {
   const path = usePathname();
   const sp = useSearchParams();
   const emp = sp.get("emp");
@@ -111,9 +144,13 @@ export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) 
   if (path.startsWith("/forms/")) tabs = [{ href: "/forms/feedback", label: "Feedback Box" }, { href: "/forms/finance", label: "Finance Helpdesk" }];
   if (path === "/admin/forms") tabs = [{ href: "/admin/forms", label: "Form responses" }];
   if (path === "/org/add-employee") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
+  if (path.startsWith("/hire")) tabs = isAdmin ? HIRE_TABS : [
+    { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/interviews", label: "My interviews" },
+    ...(isManager ? [{ href: "/hire/requisitions", label: "Requisitions" }] : []),
+  ];
   return (
     <div className="tabs" id="topTabs">
-      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") || ((t.href === "/org/exits" || t.href === "/org/onboarding" || t.href === "/org/dashboard") && path.startsWith(`${t.href}/`)) ? "on" : ""}>{t.label}</Link>)}
+      {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") || ((t.href === "/org/exits" || t.href === "/org/onboarding" || t.href === "/org/dashboard" || t.href.startsWith("/hire/")) && path.startsWith(`${t.href}/`)) || (t.href === "/hire/candidates" && path.startsWith("/hire/candidates")) ? "on" : ""}>{t.label}</Link>)}
     </div>
   );
 }

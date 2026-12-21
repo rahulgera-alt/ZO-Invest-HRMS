@@ -78,6 +78,13 @@
       "when": 1797839649944,
       "tag": "0010_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797854102756,
+      "tag": "0011_hire",
+      "breakpoints": true
     }
   ]
 }

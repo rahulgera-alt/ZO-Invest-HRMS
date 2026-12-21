@@ -600,6 +600,7 @@ export type ExitTask = typeof exitTasks.$inferSelect;
 
 export type CandidateDoc = { name: string; required: boolean; fileId?: number; fileName?: string; uploadedAt?: string; status: "pending" | "uploaded" | "verified" | "rejected"; note?: string };
 export type Offer = { ctc: string; joiningDate: string; letter: string };
+export type Bgv = { status: "not_started" | "in_progress" | "clear" | "discrepancy"; agency?: string; note?: string; updatedAt?: string; by?: string };
 
 /**
  * Preboarding: a picked candidate, before they are an employee. The same record becomes the employee
@@ -628,6 +629,11 @@ export const candidates = pgTable("candidates", {
   employeeId: integer("employee_id").references(() => employees.id),
   archiveReason: text("archive_reason"),
   ownerId: integer("owner_id").references(() => employees.id),
+  /** Set when the candidate came from Hire (moved to Preboarding from a job's pipeline). */
+  jobId: integer("job_id"),
+  applicationId: integer("application_id"),
+  /** Background verification (Org > Onboarding > Background Verification). */
+  bgv: jsonb("bgv").$type<Bgv>(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("candidates_stage").on(t.stage)]);
 
@@ -663,3 +669,118 @@ export const onboardingTasks = pgTable("onboarding_tasks", {
 
 export type Candidate = typeof candidates.$inferSelect;
 export type OnboardingTask = typeof onboardingTasks.$inferSelect;
+
+/* ─────────────── Hire (Keka Hire: requisition → job → application → preboarding) ─────────────── */
+
+/** Approved headcount. A manager raises it, HR approves, "Start hiring" opens a job. */
+export const requisitions = pgTable("requisitions", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  departmentId: integer("department_id").references(() => departments.id),
+  locationId: integer("location_id").references(() => locations.id),
+  employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+  openings: integer("openings").notNull().default(1),
+  budgetMin: integer("budget_min"),
+  budgetMax: integer("budget_max"),
+  dueDate: date("due_date").notNull(),
+  kind: text("kind").$type<"new" | "backfill">().notNull().default("new"),
+  replacingId: integer("replacing_id").references(() => employees.id),
+  justification: text("justification"),
+  hiringManagerId: integer("hiring_manager_id").references(() => employees.id),
+  requestedById: integer("requested_by_id").notNull().references(() => employees.id),
+  status: text("status").$type<"pending" | "approved" | "rejected" | "filled" | "closed">().notNull().default("pending"),
+  decidedById: integer("decided_by_id").references(() => employees.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("requisitions_status").on(t.status)]);
+
+/** A job opening with its own hiring flow (stages), team and publish options. */
+export const jobs = pgTable("jobs", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  title: text("title").notNull(),
+  requisitionId: integer("requisition_id").references(() => requisitions.id),
+  departmentId: integer("department_id").references(() => departments.id),
+  locationId: integer("location_id").references(() => locations.id),
+  employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+  openings: integer("openings").notNull().default(1),
+  targetDate: date("target_date"),
+  experience: text("experience"),
+  salaryRange: text("salary_range"),
+  description: text("description").notNull().default(""),
+  /** Stages between Sourced-in and Preboarding; Preboarding, Hired and Archived are fixed. */
+  stages: jsonb("stages").$type<string[]>().notNull(),
+  scorecard: jsonb("scorecard").$type<string[]>().notNull().default([]),
+  hiringManagerId: integer("hiring_manager_id").references(() => employees.id),
+  recruiterId: integer("recruiter_id").references(() => employees.id),
+  team: jsonb("team").$type<number[]>().notNull().default([]),
+  visibility: text("visibility").$type<"online" | "offline" | "confidential">().notNull().default("offline"),
+  internal: integer("internal").notNull().default(1),
+  priority: integer("priority").notNull().default(0),
+  status: text("status").$type<"open" | "on_hold" | "closed" | "filled">().notNull().default("open"),
+  createdById: integer("created_by_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("jobs_status").on(t.status)]);
+
+/** One person in one job's pipeline. Archived keeps a reason; Talent Pool keeps them for later jobs. */
+export const applications = pgTable("applications", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobs.id),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull().default(""),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  currentCompany: text("current_company"),
+  currentTitle: text("current_title"),
+  experienceYears: text("experience_years"),
+  currentCtc: text("current_ctc"),
+  expectedCtc: text("expected_ctc"),
+  noticeDays: integer("notice_days"),
+  linkedin: text("linkedin"),
+  resumeFileId: integer("resume_file_id").references(() => files.id),
+  source: text("source").notNull().default("Added by recruiter"),
+  referredById: integer("referred_by_id").references(() => employees.id),
+  stage: text("stage").notNull(),
+  stageAt: timestamp("stage_at", { withTimezone: true }).defaultNow().notNull(),
+  archiveReason: text("archive_reason"),
+  talentPool: integer("talent_pool").notNull().default(0),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  consentAt: timestamp("consent_at", { withTimezone: true }),
+  candidateId: integer("candidate_id").references(() => candidates.id),
+  hiredAt: timestamp("hired_at", { withTimezone: true }),
+  ownerId: integer("owner_id").references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("applications_job").on(t.jobId, t.stage), index("applications_email").on(t.email)]);
+
+export const interviews = pgTable("interviews", {
+  id: serial("id").primaryKey(),
+  applicationId: integer("application_id").notNull().references(() => applications.id),
+  stage: text("stage").notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  minutes: integer("minutes").notNull().default(45),
+  mode: text("mode").$type<"video" | "in_person" | "phone">().notNull().default("video"),
+  where: text("where_at"),
+  interviewerIds: jsonb("interviewer_ids").$type<number[]>().notNull(),
+  status: text("status").$type<"scheduled" | "done" | "cancelled" | "no_show">().notNull().default("scheduled"),
+  createdById: integer("created_by_id").notNull().references(() => employees.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("interviews_app").on(t.applicationId), index("interviews_at").on(t.startsAt)]);
+
+/** An interviewer's scorecard: 1–5 per criterion and an overall recommendation. */
+export const scorecards = pgTable("scorecards", {
+  id: serial("id").primaryKey(),
+  interviewId: integer("interview_id").notNull().references(() => interviews.id),
+  applicationId: integer("application_id").notNull().references(() => applications.id),
+  interviewerId: integer("interviewer_id").notNull().references(() => employees.id),
+  ratings: jsonb("ratings").$type<Record<string, number>>().notNull().default({}),
+  recommendation: text("recommendation").$type<"strong_yes" | "yes" | "no" | "strong_no">().notNull(),
+  notes: text("notes"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("scorecards_one").on(t.interviewId, t.interviewerId)]);
+
+export type Requisition = typeof requisitions.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
+export type Application = typeof applications.$inferSelect;
+export type Interview = typeof interviews.$inferSelect;
+export type Scorecard = typeof scorecards.$inferSelect;

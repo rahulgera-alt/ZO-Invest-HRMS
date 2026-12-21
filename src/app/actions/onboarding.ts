@@ -12,6 +12,7 @@ import { onboardingSettings } from "@/lib/onboarding-rules";
 import { hrIds, logActivity, notify } from "@/lib/notify";
 import { todayIST } from "@/lib/dates";
 import { fD } from "@/lib/fmt";
+import { archiveFromCandidate, markHiredFromCandidate } from "@/lib/hire";
 
 type Res = { ok?: string; error?: string; id?: number };
 const done = (ok: string, id?: number): Res => { revalidatePath("/", "layout"); return { ok, id }; };
@@ -95,6 +96,7 @@ async function respond(c: t.Candidate, accepted: boolean, note: string, actor: {
   const name = `${c.firstName} ${c.lastName}`.trim();
   await logActivity(`candidate:${c.id}`, actor.id ? { id: actor.id, name: actor.name } : null, accepted ? `Offer accepted${actor.id ? " (recorded by HR)" : ""}` : `Offer declined${actor.id ? " (recorded by HR)" : ""}`, note.trim() || null);
   await notify([c.ownerId, c.managerId, ...(await hrIds())], { title: `${name} ${accepted ? "accepted" : "declined"} the offer`, body: accepted ? `Joining ${c.offer?.joiningDate ? fD(c.offer.joiningDate) : "date to be confirmed"}.` : note.trim() || null, link: `/org/onboarding/candidates/${c.id}`, ref: `candidate:${c.id}` }, actor.id ? { id: actor.id, name: actor.name } : undefined);
+  if (!accepted) await archiveFromCandidate(c, "Offer declined", actor.id ? { id: actor.id, name: actor.name } : { id: null, name });
   return done(accepted ? "Offer marked as accepted." : "Offer marked as declined.");
 }
 
@@ -120,7 +122,25 @@ export async function archiveCandidate(candidateId: number, reason: string): Pro
   const db = await getDb();
   await db.update(t.candidates).set({ stage: "archived", archiveReason: reason.trim() }).where(eq(t.candidates.id, c.id));
   await logActivity(`candidate:${c.id}`, { id: v.id, name: v.name }, "Archived", reason.trim());
+  await archiveFromCandidate(c, reason.trim(), { id: v.id, name: v.name });
   return done("Candidate archived.");
+}
+
+const Bgv = z.object({ candidateId: z.number().int().positive(), status: z.enum(["not_started", "in_progress", "clear", "discrepancy"]), agency: z.string().trim().max(80), note: z.string().trim().max(1000) });
+
+/** Background verification (Org > Onboarding > Background Verification): status, agency and notes per candidate. */
+export async function saveBgv(input: unknown): Promise<Res> {
+  const v = await requirePeopleAdmin();
+  const p = Bgv.safeParse(input);
+  if (!p.success) return bad(p.error);
+  if (p.data.status === "discrepancy" && p.data.note.length < 3) return { error: "Say what the discrepancy is." };
+  const c = await candidate(p.data.candidateId);
+  if (!c) return { error: "Candidate not found." };
+  const db = await getDb();
+  await db.update(t.candidates).set({ bgv: { status: p.data.status, agency: p.data.agency || undefined, note: p.data.note || undefined, updatedAt: new Date().toISOString(), by: v.name } }).where(eq(t.candidates.id, c.id));
+  const label = { not_started: "Not started", in_progress: "In progress", clear: "Clear", discrepancy: "Discrepancy found" }[p.data.status];
+  await logActivity(`candidate:${c.id}`, { id: v.id, name: v.name }, `Background verification: ${label}`, p.data.note || null);
+  return done("Background verification updated.");
 }
 
 export async function newPortalLink(candidateId: number): Promise<Res> {
@@ -155,6 +175,7 @@ export async function hireCandidate(candidateId: number): Promise<Res> {
   }).onConflictDoNothing();
   await logActivity(`candidate:${c.id}`, { id: v.id, name: v.name }, "Added as employee", `${code} · joining ${fD(doj)}`);
   await audit({ actorId: v.id, actorLabel: v.name }, "CREATE", "employee", e.id, `Added ${name} (${code}) from preboarding`);
+  await markHiredFromCandidate(c, { id: v.id, name: v.name });
   const n = await startOnboarding(e.id, { id: v.id, name: v.name }, c.docs);
   return done(`${name} is now ${code}. ${n} onboarding task${n === 1 ? "" : "s"} assigned.`, e.id);
 }
