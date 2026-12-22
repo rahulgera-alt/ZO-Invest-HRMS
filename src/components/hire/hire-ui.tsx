@@ -136,7 +136,7 @@ export function JobEditor({ value, lk }: { value: JobForm; lk: ReqLookups }) {
           <div><label>Hiring team (can see this job and its candidates)</label>
             <div className="hr-chips">{lk.people.map((p) => <label key={p.id} className={`chip ${a.team.includes(p.id) ? "on" : ""}`}><input type="checkbox" checked={a.team.includes(p.id)} onChange={(e) => set("team", e.target.checked ? [...a.team, p.id] : a.team.filter((x) => x !== p.id))} />{p.name}</label>)}</div></div>
           <div className="row2">
-            <ListEditor label="Hiring flow (stages)" items={a.stages} onChange={(x) => set("stages", x)} hint={`Candidates move through these, then ${PREBOARDING} → ${HIRED}. ${ARCHIVED} is the exit at any point.`} />
+            <ListEditor label="Hiring flow (stages)" max={20} items={a.stages} onChange={(x) => set("stages", x)} hint={`Candidates move through these, then ${PREBOARDING} → ${HIRED}. ${ARCHIVED} is the exit at any point.`} />
             <ListEditor label="Scorecard criteria" items={a.scorecard} onChange={(x) => set("scorecard", x)} hint="Interviewers rate each from 1 to 5." />
           </div>
         </div></section>
@@ -423,25 +423,23 @@ export function TagsEditor({ id, tags }: { id: number; tags: string[] }) {
 
 /* ───────── Settings ───────── */
 
-export function HireSettingsForm({ s }: { s: HireSettings }) {
+export type SettingsKey = "flow" | "scorecard" | "reasons" | "sources" | "dup" | "jobid";
+/** One Hire setting at a time (Keka keeps each on its own page); saving keeps the others as they are. */
+export function HireSettingsForm({ s, section }: { s: HireSettings; section: SettingsKey }) {
   const [a, setA] = useState(s);
   const [busy, run] = useRun();
   const router = useRouter();
   return (
     <form className="hr-form" onSubmit={(e) => { e.preventDefault(); run(() => saveHireSettings(a), () => router.refresh()); }}>
-      <section className="card"><div className="card-h"><h3>Hiring flow</h3></div><div className="regf">
-        <ListEditor label="Default stages for new jobs" items={a.stages} onChange={(x) => setA({ ...a, stages: x })} hint={`Each job can change its own. ${PREBOARDING}, ${HIRED} and ${ARCHIVED} are fixed.`} />
-        <ListEditor label="Default scorecard criteria" items={a.scorecard} onChange={(x) => setA({ ...a, scorecard: x })} />
+      <section className="card"><div className="regf">
+        {section === "flow" ? <ListEditor max={20} label="Default hiring flow" items={a.stages} onChange={(x) => setA({ ...a, stages: x })} hint={`Up to 20 stages. ${PREBOARDING}, ${HIRED} and ${ARCHIVED} are added to every flow.`} /> : null}
+        {section === "scorecard" ? <ListEditor label="Default scorecard criteria" items={a.scorecard} onChange={(x) => setA({ ...a, scorecard: x })} hint="Interviewers rate each one from 1 to 5." /> : null}
+        {section === "reasons" ? <ListEditor label="Archive reasons" items={a.archiveReasons} onChange={(x) => setA({ ...a, archiveReasons: x })} max={30} /> : null}
+        {section === "sources" ? <ListEditor label="Candidate sources" items={a.sources} onChange={(x) => setA({ ...a, sources: x })} max={30} /> : null}
+        {section === "jobid" ? <div><label htmlFor="hs-p">Job ID prefix</label><input className="inp" id="hs-p" maxLength={6} style={{ maxWidth: 220 }} value={a.jobPrefix} onChange={(e) => setA({ ...a, jobPrefix: e.target.value.toUpperCase() })} /><p className="muted small">New jobs are numbered {a.jobPrefix}-001, {a.jobPrefix}-002…</p></div> : null}
+        {section === "dup" ? <div><label htmlFor="hs-c">Reapplication cool-off (days)</label><input className="inp" id="hs-c" type="number" min={0} max={365} style={{ maxWidth: 220 }} value={a.coolOffDays} onChange={(e) => setA({ ...a, coolOffDays: Number(e.target.value) })} /><p className="muted small">Someone archived from a job can apply to it again after this many days. Duplicates are matched on email and phone.</p></div> : null}
       </div></section>
-      <section className="card"><div className="card-h"><h3>Archive reasons and sources</h3></div><div className="regf row2">
-        <ListEditor label="Archive reasons" items={a.archiveReasons} onChange={(x) => setA({ ...a, archiveReasons: x })} max={30} />
-        <ListEditor label="Candidate sources" items={a.sources} onChange={(x) => setA({ ...a, sources: x })} max={30} />
-      </div></section>
-      <section className="card"><div className="card-h"><h3>Job ID, duplicates and reapplication</h3></div><div className="regf row2">
-        <div><label htmlFor="hs-p">Job ID prefix</label><input className="inp" id="hs-p" maxLength={6} value={a.jobPrefix} onChange={(e) => setA({ ...a, jobPrefix: e.target.value.toUpperCase() })} /><p className="muted small">Jobs are numbered {a.jobPrefix}-001, {a.jobPrefix}-002…</p></div>
-        <div><label htmlFor="hs-c">Reapplication cool-off (days)</label><input className="inp" id="hs-c" type="number" min={0} max={365} value={a.coolOffDays} onChange={(e) => setA({ ...a, coolOffDays: Number(e.target.value) })} /><p className="muted small">Someone archived from a job can apply to it again after this many days. Duplicates are matched on email and phone.</p></div>
-      </div></section>
-      <div className="hr-form-f"><button type="submit" className="btn pri" disabled={busy}>{busy ? "Saving…" : "Save settings"}</button></div>
+      <div className="hr-form-f"><button type="submit" className="btn pri" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
     </form>
   );
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Hire settings (Hire > Settings): hiring flow, archive reasons, sources, scorecard, job numbering. */
 export const hireSettings = z.object({
-  stages: z.array(z.string().trim().min(1).max(40)).min(1).max(12).default(["Sourced", "Screening", "Test", "Face to face Interview", "HR Round"]),
+  stages: z.array(z.string().trim().min(1).max(40)).min(1).max(20).default(["Sourced", "Screening", "Test", "Face to face Interview", "HR Round"]),
   archiveReasons: z.array(z.string().trim().min(1).max(60)).min(1).max(30).default([
     "Not a fit for the role", "Skills mismatch", "Salary expectations too high", "Candidate withdrew", "Did not turn up for interview",
     "Failed the test", "Notice period too long", "Offer declined", "Position filled", "Duplicate profile",

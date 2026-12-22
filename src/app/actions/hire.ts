@@ -115,7 +115,7 @@ const Job = z.object({
   targetDate: Day.or(z.literal("")),
   experience: z.string().trim().max(60), salaryRange: z.string().trim().max(60),
   description: z.string().trim().max(10000),
-  stages: z.array(z.string().trim().min(1).max(40)).min(1, "Keep at least one stage").max(12),
+  stages: z.array(z.string().trim().min(1).max(40)).min(1, "Keep at least one stage").max(20, "Keep it to 20 stages"),
   scorecard: z.array(z.string().trim().min(1).max(60)).max(12),
   hiringManagerId: optId, recruiterId: optId, team: z.array(z.number().int().positive()).max(30),
   visibility: z.enum(["online", "offline", "confidential"]), internal: z.boolean(),
@@ -303,6 +303,13 @@ export async function restoreApplication(id: number): Promise<Res> {
   await db.update(t.applications).set({ stage: x.j.stages[0], stageAt: new Date(), archiveReason: null }).where(eq(t.applications.id, x.a.id));
   await logActivity(`application:${x.a.id}`, me(x.v), "Restored", `Back to ${x.j.stages[0]}`);
   return done(`Restored to ${x.j.stages[0]}.`);
+}
+
+/** Rollback (Archived candidates): back to the first stage of each one's job. */
+export async function bulkRestore(ids: number[]): Promise<Res> {
+  let n = 0; let last: string | undefined;
+  for (const id of ids.slice(0, 100)) { const r = await restoreApplication(id); if (r.error) last = r.error; else n++; }
+  return n ? done(`${n} candidate${n === 1 ? "" : "s"} rolled back.${last ? ` Some were skipped: ${last}` : ""}`) : { error: last ?? "Nothing to roll back." };
 }
 
 export async function setTalentPool(id: number, on: boolean): Promise<Res> {

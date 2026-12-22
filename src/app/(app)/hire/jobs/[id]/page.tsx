@@ -11,9 +11,10 @@ import { Board, CandidateList } from "@/components/hire/hire-ui";
 import { AddSplit, CandidateScope, CareerLinks, JobMore, PublishOptions, VisibilityPill } from "@/components/hire/job-ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const db = await getDb();
-  const [j] = await db.select({ title: t.jobs.title }).from(t.jobs).where(eq(t.jobs.id, Number((await params).id)));
-  return { title: j ? `Hire · ${j.title}` : "Hire · Job" };
+  const [v, db, id] = [await requireViewer(), await getDb(), Number((await params).id)];
+  const [j] = Number.isInteger(id) ? await db.select().from(t.jobs).where(eq(t.jobs.id, id)) : [];
+  // The title of a confidential job must not leak to people who can't open it.
+  return { title: j && canSeeJob(v, j) ? `Hire · ${j.title}` : "Hire · Job" };
 }
 
 /** Keka's job tabs, in its order. Activity opens from the ••• menu. */

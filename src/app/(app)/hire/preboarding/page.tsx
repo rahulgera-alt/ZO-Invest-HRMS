@@ -5,6 +5,7 @@ import { listCandidates } from "@/lib/onboarding";
 import { listJobs } from "@/lib/hire";
 import { STAGE } from "@/lib/onboarding-rules";
 import { fD } from "@/lib/fmt";
+import { Head } from "@/components/hire/parts";
 
 export const metadata = { title: "Hire · Preboarding" };
 
@@ -34,17 +35,15 @@ export default async function HirePreboarding() {
   );
   return (
     <>
-      <div className="ta-head"><h2>Preboarding <span className="muted">({open.length})</span></h2><div className="ta-head-r"><Link className="btn out" href="/org/onboarding">Open in Org → Onboarding</Link></div></div>
-      <div className="hr-how card">
-        <ol>
-          <li><b>Hire</b> moves a candidate to <b>Preboarding</b>. That creates the preboarding record in Org → Onboarding with the job title, department, location and hiring manager.</li>
-          <li><b>Onboarding</b> releases the offer, collects documents, and runs background verification. Declines archive the Hire candidate with “Offer declined”.</li>
-          <li><b>Add as employee</b> creates the employee and onboarding tasks. Hire marks the candidate <b>Hired</b>, and the job is filled once all openings are hired.</li>
-        </ol>
-      </div>
-      {table(open, "No Hire candidates in preboarding. Move a candidate to Preboarding from their Hire profile.")}
-      <h3 style={{ margin: "20px 0 8px" }}>Hired or archived</h3>
-      {table(done, "Nobody yet.")}
+      <section className="card kq-moved"><h2>Preboarding is managed in Org › Onboarding</h2>
+        <ul><li>Moving a candidate to Preboarding creates their record in Org › Onboarding › Preboarding, with the job, department and hiring manager</li>
+          <li>Offers, documents and background verification are handled there. A declined offer archives the candidate in Hire</li>
+          <li>Adding them as an employee marks the candidate Hired and starts their onboarding tasks</li></ul>
+        <Link className="btn pri" href="/org/onboarding">Go to Preboarding ›</Link></section>
+      <Head title={`Hire candidates in preboarding (${open.length})`} />
+      {table(open, "No records found")}
+      <Head title={`Hired or archived (${done.length})`} />
+      {table(done, "No records found")}
     </>
   );
 }

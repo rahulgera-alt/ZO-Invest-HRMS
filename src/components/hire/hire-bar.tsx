@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 type Tab = { href: string; label: string; match: (p: string) => boolean; subs?: { href: string; label: string }[] };
 
 /** Hire's own menu (Keka): Home, Jobs, Candidates… with + New, then the section's sub-tabs. The purple top bar and candidate search come from the app header (hire-search.tsx + .main:has(.hire) CSS). */
-export function HireBar({ isAdmin, isManager }: { isAdmin: boolean; isManager: boolean }) {
+export function HireBar({ isAdmin, isManager, onTeam }: { isAdmin: boolean; isManager: boolean; onTeam?: boolean }) {
   const path = usePathname();
+  const tab = useSearchParams().get("tab");
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -18,20 +19,21 @@ export function HireBar({ isAdmin, isManager }: { isAdmin: boolean; isManager: b
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
 
+  const candidates: Tab = { href: "/hire/candidates", label: "Candidates", match: (p) => p.startsWith("/hire/candidates"),
+    subs: [["my", "My Candidates"], ["all", "All Candidates"], ["pool", "Talent Pool"], ["archived", "Archived"], ["duplicates", "Duplicates"]].map(([k, label]) => ({ href: `/hire/candidates?tab=${k}`, label })) };
   const tabs: Tab[] = isAdmin ? [
     { href: "/hire", label: "Home", match: (p) => p === "/hire" || p === "/hire/insights" || p === "/hire/interviews",
       subs: [{ href: "/hire", label: "Dashboard" }, { href: "/hire/insights", label: "Insights" }, { href: "/hire/interviews", label: "Interviews" }] },
-    { href: "/hire/jobs", label: "Jobs", match: (p) => p.startsWith("/hire/jobs") || p.startsWith("/hire/requisitions"),
-      subs: [{ href: "/hire/jobs", label: "Jobs" }, { href: "/hire/requisitions", label: "Requisitions" }] },
-    { href: "/hire/candidates", label: "Candidates", match: (p) => p.startsWith("/hire/candidates") },
+    { href: "/hire/jobs", label: "Jobs", match: (p) => p.startsWith("/hire/jobs") || p.startsWith("/hire/requisitions") },
+    candidates,
     { href: "/hire/preboarding", label: "Preboarding", match: (p) => p.startsWith("/hire/preboarding") },
     { href: "/hire/reports", label: "Reports", match: (p) => p.startsWith("/hire/reports") },
-    { href: "/hire/career", label: "Career site", match: (p) => p.startsWith("/hire/career") || p.startsWith("/hire/refer"),
-      subs: [{ href: "/hire/career", label: "Career page" }, { href: "/hire/refer", label: "Internal jobs & referrals" }] },
-    { href: "/hire/settings", label: "Settings", match: (p) => p.startsWith("/hire/settings") },
+    { href: "/hire/career", label: "Career site", match: (p) => p.startsWith("/hire/career") },
+    { href: "/hire/settings", label: "Settings", match: (p) => p.startsWith("/hire/settings") || p.startsWith("/hire/refer") },
   ] : [
     { href: "/hire/refer", label: "Internal jobs", match: (p) => p.startsWith("/hire/refer") },
-    { href: "/hire/interviews", label: "My interviews", match: (p) => p.startsWith("/hire/interviews") || p.startsWith("/hire/candidates") },
+    ...(onTeam ? [{ href: "/hire/jobs", label: "Jobs", match: (p: string) => p.startsWith("/hire/jobs") }, candidates] : []),
+    { href: "/hire/interviews", label: "My interviews", match: (p) => p.startsWith("/hire/interviews") || (!onTeam && p.startsWith("/hire/candidates")) },
     ...(isManager ? [{ href: "/hire/requisitions", label: "Requisitions", match: (p: string) => p.startsWith("/hire/requisitions") }] : []),
   ];
   const cur = tabs.find((t) => t.match(path));
@@ -56,7 +58,7 @@ export function HireBar({ isAdmin, isManager }: { isAdmin: boolean; isManager: b
         ) : null}
       </nav>
       {cur?.subs && !detail ? (
-        <div className="hb-sub">{cur.subs.map((s) => <Link key={s.href} href={s.href} className={s.href === path ? "on" : ""}>{s.label}</Link>)}</div>
+        <div className="hb-sub">{cur.subs.map((s) => <Link key={s.href} href={s.href} className={s.href === (path === "/hire/candidates" ? `${path}?tab=${tab ?? "my"}` : path) ? "on" : ""}>{s.label}</Link>)}</div>
       ) : null}
     </div>
   );

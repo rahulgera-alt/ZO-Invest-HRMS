@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { importFromPool, setJobState } from "@/app/actions/hire";
+import { bulkRestore, importFromPool, setJobState } from "@/app/actions/hire";
 import { VISIBILITY } from "@/lib/hire-rules";
 import { toast } from "@/components/toast";
 import { Modal } from "@/components/time/modal";
@@ -12,7 +12,7 @@ type Patch = Parameters<typeof setJobState>[1];
 export type PoolRow = { id: number; name: string; sub: string; job: string };
 
 /** Small dropdown that closes on an outside click, Esc, or choosing an item. */
-function Drop({ label, btn, cls, children, disabled, left }: { label: string; btn: React.ReactNode; cls: string; children: React.ReactNode; disabled?: boolean; left?: boolean }) {
+export function Drop({ label, btn, cls, children, disabled, left }: { label: string; btn: React.ReactNode; cls: string; children: React.ReactNode; disabled?: boolean; left?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -29,7 +29,7 @@ function Drop({ label, btn, cls, children, disabled, left }: { label: string; bt
     </span>
   );
 }
-const Caret = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="m6 9 6 6 6-6" /></svg>;
+export const Caret = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="m6 9 6 6 6-6" /></svg>;
 
 function useJobState(id: number) {
   const [busy, start] = useTransition();
@@ -133,5 +133,28 @@ export function PublishOptions({ id, visibility, internal, canEdit }: { id: numb
       <label><span><b>Career site</b><small>{conf ? "Confidential jobs are never published." : "Anyone with the link can see the job and apply."}</small></span><input type="checkbox" checked={visibility === "online"} disabled={busy || !canEdit || conf} onChange={(e) => go({ visibility: e.target.checked ? "online" : "offline" })} /></label>
       <label><span><b>Internal jobs and referrals</b><small>{conf ? "Confidential jobs are hidden from employees." : "Employees see it under Internal jobs and can refer people."}</small></span><input type="checkbox" checked={internal && !conf} disabled={busy || !canEdit || conf} onChange={(e) => go({ internal: e.target.checked })} /></label>
     </section>
+  );
+}
+
+export type ArchRow = { id: number; name: string; email: string; phone: string; job: string; reason: string; at: string; pool: boolean };
+/** Archived candidates with bulk Rollback. */
+export function ArchivedList({ rows }: { rows: ArchRow[] }) {
+  const [sel, setSel] = useState<number[]>([]);
+  const [busy, start] = useTransition();
+  const router = useRouter();
+  const back = (ids: number[]) => start(async () => {
+    try { const r = await bulkRestore(ids); toast(r.error ?? r.ok ?? "Done", r.error ? "err" : "ok"); if (!r.error) { setSel([]); router.refresh(); } }
+    catch { toast("Something went wrong. Try again.", "err"); }
+  });
+  return (
+    <>
+      <div className="kq-act"><button type="button" className="btn pri sm" disabled={busy || !sel.length} onClick={() => back(sel)}>Rollback{sel.length ? ` (${sel.length})` : ""}</button></div>
+      <div className="scroll-x"><table className="grid"><thead><tr><th><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && sel.length === rows.length} onChange={(e) => setSel(e.target.checked ? rows.map((r) => r.id) : [])} /></th><th>Candidate name</th><th>Archived from</th><th>Archived reason</th><th>Archived on</th><th>Contact</th><th>Actions</th></tr></thead><tbody>
+        {rows.map((r) => <tr key={r.id}><td><input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} /></td>
+          <td><Link href={`/hire/candidates/${r.id}`}>{r.name}</Link>{r.pool ? <div><span className="pill pri sm">Talent Pool</span></div> : null}</td><td>{r.job}</td><td>{r.reason}</td><td>{r.at}</td><td>{r.email}<div className="muted small">{r.phone}</div></td>
+          <td><button type="button" className="btn out sm" disabled={busy} onClick={() => back([r.id])}>Rollback</button></td></tr>)}
+        {!rows.length ? <tr><td colSpan={7} className="empty kq-none">No records found</td></tr> : null}
+      </tbody></table></div>
+    </>
   );
 }
