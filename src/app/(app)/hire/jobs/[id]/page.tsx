@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { getDb, t } from "@/db";
 import { requireViewer } from "@/lib/auth/current";
-import { canSeeJob, daysSince, getHireSettings, isHireAdmin, listApplications, listJobs } from "@/lib/hire";
-import { ARCHIVED, EMP_TYPE, flowOf, HIRED, JOB_STATUS, VISIBILITY } from "@/lib/hire-rules";
+import { canSeeJob, daysSince, getHireSettings, isHireAdmin, listApplications, listJobs, msNow } from "@/lib/hire";
+import { ARCHIVED, EMP_TYPE, flowOf, HIRED, JOB_STATUS } from "@/lib/hire-rules";
 import { activityFor } from "@/lib/notify";
 import { fD } from "@/lib/fmt";
-import { AddCandidateButton, Board, CandidateList, JobStateMenu } from "@/components/hire/hire-ui";
+import { Board, CandidateList } from "@/components/hire/hire-ui";
+import { AddSplit, CandidateScope, CareerLinks, JobMore, PublishOptions, VisibilityPill } from "@/components/hire/job-ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const db = await getDb();
@@ -15,9 +16,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: j ? `Hire · ${j.title}` : "Hire · Job" };
 }
 
-const TABS = [["candidates", "Candidates"], ["checklist", "Checklist"], ["info", "Job info"], ["setup", "Hiring setup"], ["analytics", "Analytics"], ["activity", "Activity"]] as const;
+/** Keka's job tabs, in its order. Activity opens from the ••• menu. */
+const TABS = [["checklist", "Checklist"], ["dashboard", "Dashboard"], ["candidates", "Candidates"], ["info", "Job Info"], ["setup", "Hiring Setup"], ["publish", "Publish Options"], ["analytics", "Analytics"]] as const;
 
-export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; view?: string }> }) {
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; view?: string; stage?: string; mine?: string }> }) {
   const v = await requireViewer();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const [row] = await listJobs(eq(t.jobs.id, Number(id)));
@@ -28,9 +30,22 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const team = j.team.length ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees) : [];
   const names = new Map(team.map((p) => [p.id, p.name]));
   const flow = flowOf(j.stages);
-  const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "candidates";
-  const list = sp.view === "list";
-  const link = `/careers/${j.id}`;
+  const tab = sp.tab === "activity" ? "activity" : TABS.find(([k]) => k === sp.tab)?.[0] ?? "candidates";
+  const board = sp.view === "board";
+  const mine = sp.mine === "1";
+  const stage = [...flow, ARCHIVED].find((x) => x === sp.stage) ?? flow[0];
+  const shown = mine ? apps.filter(({ a }) => a.ownerId === v.id) : apps;
+  const count = (st: string) => shown.filter(({ a }) => a.stage === st).length;
+  const href = (p: { stage?: string; view?: string; mine?: string }) => {
+    const q = new URLSearchParams(Object.entries({ stage: sp.stage, view: sp.view, mine: sp.mine, ...p }).filter(([, x]) => x) as [string, string][]).toString();
+    return `/hire/jobs/${j.id}${q ? `?${q}` : ""}`;
+  };
+  // Talent pool people this viewer may see who aren't already on this job.
+  const onJob = new Set(apps.map(({ a }) => a.email.toLowerCase()));
+  const poolApps = j.status === "open" ? await listApplications(and(eq(t.applications.talentPool, 1), ne(t.applications.jobId, j.id))) : [];
+  const visible = admin ? null : new Set((await listJobs()).filter((x) => canSeeJob(v, x.j)).map((x) => x.j.id));
+  const pool = [...new Map(poolApps.filter((x) => !onJob.has(x.a.email.toLowerCase()) && (!visible || visible.has(x.jobId))).map((x) => [x.a.email.toLowerCase(), { id: x.a.id, name: `${x.a.firstName} ${x.a.lastName}`.trim(), sub: x.a.currentTitle || x.a.email, job: x.job }])).values()];
+  const upcoming = tab === "dashboard" ? (await db.select({ id: t.interviews.id }).from(t.interviews).innerJoin(t.applications, eq(t.interviews.applicationId, t.applications.id)).where(and(eq(t.applications.jobId, j.id), eq(t.interviews.status, "scheduled"), gt(t.interviews.startsAt, new Date(msNow()))))).length : 0;
   const checklist = [
     ["Job description written", j.description.trim().length > 40],
     ["Hiring manager set", !!j.hiringManagerId], ["Recruiter set", !!j.recruiterId],
@@ -40,27 +55,58 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const log = tab === "activity" ? await activityFor([`job:${j.id}`]) : [];
   return (
     <>
-      <div className="hr-jh card">
-        <div><h2>{j.priority ? "★ " : ""}{j.title} <span className="muted">{j.code}</span></h2>
-          <p className="muted">{[row.dept, row.loc, EMP_TYPE[j.employmentType]].filter(Boolean).join(" · ")} · {row.hired}/{j.openings} hired{j.targetDate ? ` · target ${fD(j.targetDate)}` : ""}{j.requisitionId ? <> · <Link href={`/hire/requisitions/${j.requisitionId}`}>Requisition #{j.requisitionId}</Link></> : null}</p>
-          <p className="small"><span className={`pill ${JOB_STATUS[j.status][1]}`}>{JOB_STATUS[j.status][0]}</span> <span className={`pill ${VISIBILITY[j.visibility][1]}`}>{VISIBILITY[j.visibility][0]}</span>{j.internal && j.visibility !== "confidential" ? <span className="pill pri">Internal job</span> : null}</p></div>
-        <div className="row-acts">
-          {j.visibility === "online" ? <a className="btn out sm" href={link} target="_blank" rel="noreferrer">Career page ↗</a> : null}
-          {admin ? <><JobStateMenu id={j.id} status={j.status} visibility={j.visibility} priority={!!j.priority} /><Link className="btn out sm" href={`/hire/jobs/${j.id}/edit`}>Edit job</Link></> : null}
-          {j.status === "open" ? <AddCandidateButton jobId={j.id} sources={s.sources} /> : null}
+      <header className="kj-head">
+        <div className="kj-top">
+          <div className="kj-ttl">
+            <h2>{j.priority ? <span className="kj-star" data-tip="Priority job">★</span> : null}{j.title} <VisibilityPill id={j.id} value={j.visibility} canEdit={admin} />{j.status !== "open" ? <span className={`pill ${JOB_STATUS[j.status][1]}`}>{JOB_STATUS[j.status][0]}</span> : null}</h2>
+            <p>{row.dept ?? "Not Specified"} &gt; {j.code} - {EMP_TYPE[j.employmentType]}{row.loc ? ` - ( ${row.loc} )` : ""}</p>
+          </div>
+          <div className="kj-acts">
+            <CareerLinks id={j.id} online={j.visibility === "online" && j.status === "open"} />
+            {j.status === "open" ? <AddSplit jobId={j.id} sources={s.sources} pool={pool} /> : null}
+            {admin ? <JobMore id={j.id} status={j.status} priority={!!j.priority} /> : null}
+          </div>
         </div>
-      </div>
-      <div className="ta-sub">{TABS.map(([k, l]) => <Link key={k} href={`/hire/jobs/${j.id}?tab=${k}`} className={k === tab ? "on" : ""}>{l}{k === "candidates" ? ` (${row.active})` : ""}</Link>)}</div>
+        <nav className="kj-tabs" aria-label="Job sections">{TABS.map(([k, l]) => <Link key={k} href={`/hire/jobs/${j.id}?tab=${k}`} className={k === tab ? "on" : ""} aria-current={k === tab ? "page" : undefined}>{l}</Link>)}</nav>
+      </header>
       {tab === "candidates" ? (
         <>
-          <div className="hr-stages">{[...flow, ARCHIVED].map((st) => <span key={st}><b>{row.byStage[st] ?? 0}</b>{st}</span>)}
-            <div className="seg" style={{ marginLeft: "auto" }}><Link href={`/hire/jobs/${j.id}`} className={`btn sm ${!list ? "pri" : "out"}`} style={{ borderRadius: 0 }}>Board</Link><Link href={`/hire/jobs/${j.id}?view=list`} className={`btn sm ${list ? "pri" : "out"}`} style={{ borderRadius: 0 }}>List</Link></div></div>
-          {list
-            ? <CandidateList flow={flow} reasons={s.archiveReasons} rows={apps.map(({ a }) => ({ id: a.id, name: `${a.firstName} ${a.lastName}`, email: a.email, job: j.title, stage: a.stage, source: a.source, since: fD(a.stageAt.toISOString().slice(0, 10)), pool: !!a.talentPool, reason: a.archiveReason }))} />
-            : <Board isAdmin={admin} cols={[...flow, ARCHIVED]} cards={apps.map(({ a }) => ({ id: a.id, name: `${a.firstName} ${a.lastName}`, sub: [a.currentTitle, a.currentCompany].filter(Boolean).join(" · ") || a.email, stage: a.stage, days: daysSince(a.stageAt), source: a.source, pool: !!a.talentPool }))} />}
-          <p className="muted small">Drag a card to move it. Moving to Preboarding (HR) creates the preboarding record in Org → Onboarding; “Add as employee” there moves the candidate to {HIRED}.</p>
+          <div className="kj-bar">
+            <CandidateScope all={href({ mine: undefined })} mine={href({ mine: "1" })} isMine={mine} />
+            <div className="kj-view">
+              <Link href={href({ view: undefined })} className={board ? "" : "on"} aria-label="List view" data-tip="List view"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M9 6h12M9 12h12M9 18h12M3.5 6h1.5M3.5 12h1.5M3.5 18h1.5" /></svg></Link>
+              <Link href={href({ view: "board" })} className={board ? "on" : ""} aria-label="Board view" data-tip="Board view"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="4.5" height="16" rx="1" /><rect x="9.7" y="4" width="4.5" height="11" rx="1" /><rect x="16.5" y="4" width="4.5" height="7" rx="1" /></svg></Link>
+            </div>
+          </div>
+          {board ? (
+            <Board isAdmin={admin} cols={[...flow, ARCHIVED]} cards={shown.map(({ a }) => ({ id: a.id, name: `${a.firstName} ${a.lastName}`, sub: [a.currentTitle, a.currentCompany].filter(Boolean).join(" · ") || a.email, stage: a.stage, days: daysSince(a.stageAt), source: a.source, pool: !!a.talentPool }))} />
+          ) : (
+            <>
+              <div className="kj-strip">
+                <div className="kj-stages">{flow.filter((x) => x !== HIRED).map((st) => <Link key={st} href={href({ stage: st })} className={st === stage ? "on" : ""} title={st} aria-current={st === stage ? "true" : undefined}><span>{st}</span><b>{count(st)}</b></Link>)}</div>
+                <div className="kj-ends">
+                  <Link href={href({ stage: HIRED })} className={stage === HIRED ? "on" : ""}><span><i className="ok">✓</i>{HIRED}</span><b>{count(HIRED)}</b></Link>
+                  <Link href={href({ stage: ARCHIVED })} className={stage === ARCHIVED ? "on" : ""}><span><i className="bad">×</i>{ARCHIVED}</span><b>{count(ARCHIVED)}</b></Link>
+                </div>
+              </div>
+              <h3 className="kj-st">{stage}</h3>
+              {count(stage) ? (
+                <CandidateList key={`${stage}-${mine}`} flow={flow} reasons={s.archiveReasons} rows={shown.filter(({ a }) => a.stage === stage).map(({ a }) => ({ id: a.id, name: `${a.firstName} ${a.lastName}`, email: a.email, job: j.title, stage: a.stage, source: a.source, since: fD(a.stageAt.toISOString().slice(0, 10)), pool: !!a.talentPool, reason: a.archiveReason }))} />
+              ) : (
+                <section className="card kj-empty">
+                  <svg viewBox="0 0 96 104" width="86" height="94" fill="none" stroke="#c3c7d1" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" aria-hidden><ellipse cx="48" cy="97" rx="40" ry="5" fill="#eceef2" stroke="none" /><path d="M14 20 48 5l34 15M20 20h56M24 20v20h48V20M32 25h32v9H32zM28 40h40v7H28zM32 47l-8 48M64 47l8 48M30 60l38 30M66 60 28 90M10 95h76" /></svg>
+                  <b>No candidates here</b><p>There are no candidates available to show</p>
+                  {j.status === "open" && stage === flow[0] ? <div className="kj-eb"><AddSplit empty jobId={j.id} sources={s.sources} pool={pool} /></div> : null}
+                </section>
+              )}
+            </>
+          )}
         </>
       ) : null}
+      {tab === "dashboard" ? (
+        <div className="hk-tiles">{([["Openings", j.openings], ["Hired", row.hired], ["Active candidates", row.active], ["New this week", row.fresh], ["Upcoming interviews", upcoming], ["Target hiring date", j.targetDate ? fD(j.targetDate) : "N/A"]] as const).map(([l, n]) => <div key={l} className="card hk"><div className="hk-h"><span>{l}</span></div><div className="hk-v"><b className={n === "N/A" ? "na" : ""}>{n}</b></div></div>)}</div>
+      ) : null}
+      {tab === "publish" ? <PublishOptions id={j.id} visibility={j.visibility} internal={!!j.internal} canEdit={admin} /> : null}
       {tab === "checklist" ? <section className="card"><ul className="hr-check">{checklist.map(([l, ok]) => <li key={l} className={ok ? "ok" : ""}><span>{ok ? "✓" : "○"}</span>{l}</li>)}</ul></section> : null}
       {tab === "info" ? (
         <section className="card"><dl className="dl card-b">

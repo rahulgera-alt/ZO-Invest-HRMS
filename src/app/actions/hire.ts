@@ -156,7 +156,7 @@ export async function saveJob(input: unknown): Promise<Res> {
   return done(`Job ${code} created.`, j.id);
 }
 
-export async function setJobState(id: number, patch: { status?: "open" | "on_hold" | "closed"; visibility?: "online" | "offline" | "confidential"; priority?: boolean }): Promise<Res> {
+export async function setJobState(id: number, patch: { status?: "open" | "on_hold" | "closed"; visibility?: "online" | "offline" | "confidential"; priority?: boolean; internal?: boolean }): Promise<Res> {
   const v = await requirePeopleAdmin();
   const j = await job(id);
   if (!j) return { error: "Job not found." };
@@ -165,9 +165,11 @@ export async function setJobState(id: number, patch: { status?: "open" | "on_hol
   if (patch.status && ["open", "on_hold", "closed"].includes(patch.status)) set.status = patch.status;
   if (patch.visibility && ["online", "offline", "confidential"].includes(patch.visibility)) set.visibility = patch.visibility;
   if (typeof patch.priority === "boolean") set.priority = patch.priority ? 1 : 0;
+  if (typeof patch.internal === "boolean") set.internal = patch.internal ? 1 : 0;
+  if (!Object.keys(set).length) return { error: "Nothing to change." };
   await db.update(t.jobs).set(set).where(eq(t.jobs.id, j.id));
   if (set.status === "closed" && j.requisitionId) await db.update(t.requisitions).set({ status: "closed" }).where(and(eq(t.requisitions.id, j.requisitionId), eq(t.requisitions.status, "approved")));
-  await logActivity(`job:${j.id}`, me(v), set.status ? `Status: ${set.status.replace("_", " ")}` : set.visibility ? `Visibility: ${set.visibility}` : set.priority ? "Marked priority" : "Removed priority");
+  await logActivity(`job:${j.id}`, me(v), set.status ? `Status: ${set.status.replace("_", " ")}` : set.visibility ? `Visibility: ${set.visibility}` : typeof patch.internal === "boolean" ? (patch.internal ? "Listed under Internal jobs" : "Removed from Internal jobs") : set.priority ? "Marked priority" : "Removed priority");
   return done("Job updated.");
 }
 
@@ -220,6 +222,28 @@ export async function addCandidate(fd: FormData): Promise<Res> {
   const r = await createApplication(j, p.data, { resumeFileId: fileId as number | null, ownerId: v.id, consent: fd.get("consent") === "on" }, me(v));
   if ("error" in r) return { error: r.error };
   return done(r.dups ? `Candidate added. Note: they are also in ${r.dups} other application${r.dups === 1 ? "" : "s"} (see Duplicates).` : "Candidate added.", r.row.id);
+}
+
+/** Import from talent pool: a new application on this job, copied from the pooled one (which stays as it is). */
+export async function importFromPool(jobId: number, ids: number[]): Promise<Res> {
+  const v = await requireViewer();
+  const j = await job(jobId);
+  if (!j || !canSeeJob(v, j)) return { error: "Job not found." };
+  if (j.status !== "open") return { error: "This job isn't open." };
+  let n = 0; let last: string | undefined;
+  for (const id of ids.slice(0, 50)) {
+    const x = await app(id);
+    if (!x || !x.a.talentPool || !canSeeJob(v, x.j)) { last = "Candidate not found in the talent pool."; continue; }
+    const a = x.a;
+    const r = await createApplication(j, {
+      jobId: j.id, firstName: a.firstName, lastName: a.lastName, email: a.email, phone: a.phone ?? "", currentCompany: a.currentCompany ?? "", currentTitle: a.currentTitle ?? "",
+      experienceYears: a.experienceYears ?? "", currentCtc: a.currentCtc ?? "", expectedCtc: a.expectedCtc ?? "", noticeDays: a.noticeDays == null ? "" : String(a.noticeDays), linkedin: a.linkedin ?? "", source: a.source,
+    }, { resumeFileId: a.resumeFileId, referredById: a.referredById, ownerId: v.id }, me(v));
+    if ("error" in r) { last = r.error; continue; }
+    if (a.consentAt) await (await getDb()).update(t.applications).set({ consentAt: a.consentAt }).where(eq(t.applications.id, r.row.id));
+    n++;
+  }
+  return n ? done(`${n} candidate${n === 1 ? "" : "s"} imported from the talent pool.${last ? ` Some were skipped: ${last}` : ""}`) : { error: last ?? "Pick someone to import." };
 }
 
 /** Move to another stage. Preboarding hands the candidate to Org > Onboarding (HR only); Hired happens there. */

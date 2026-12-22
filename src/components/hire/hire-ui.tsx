@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   addCandidate, archiveApplication, bulkArchive, bulkMove, cancelInterview, careerApply, closeRequisition, commentApplication, decideRequisition,
-  moveStage, referCandidate, restoreApplication, saveHireSettings, saveJob, saveRequisition, scheduleInterview, setJobState, setTags, setTalentPool, submitScorecard,
+  moveStage, referCandidate, restoreApplication, saveHireSettings, saveJob, saveRequisition, scheduleInterview, setTags, setTalentPool, submitScorecard,
 } from "@/app/actions/hire";
 import { saveBgv } from "@/app/actions/onboarding";
 import { ARCHIVED, BGV_LABEL, HIRED, PREBOARDING, RECO, type HireSettings } from "@/lib/hire-rules";
@@ -38,8 +38,8 @@ function Sel({ id, label, value, opts, onChange, empty = "Select", req }: { id: 
 
 export type ReqLookups = { departments: Opt[]; locations: Opt[]; people: Opt[] };
 
-export function RequisitionButton({ lk, me, label = "+ Raise requisition" }: { lk: ReqLookups; me: number; label?: string }) {
-  const [open, setOpen] = useState(false);
+export function RequisitionButton({ lk, me, label = "+ Raise requisition", autoOpen = false }: { lk: ReqLookups; me: number; label?: string; autoOpen?: boolean }) {
+  const [open, setOpen] = useState(autoOpen);
   const blank = { title: "", departmentId: null as number | null, locationId: (lk.locations[0]?.id ?? null) as number | null, employmentType: "full_time", openings: "1", budgetMin: "", budgetMax: "", dueDate: "", kind: "new" as "new" | "backfill", replacingId: null as number | null, justification: "", hiringManagerId: me as number | null };
   const [a, setA] = useState(blank);
   const [busy, run] = useRun();
@@ -151,19 +151,6 @@ export function JobEditor({ value, lk }: { value: JobForm; lk: ReqLookups }) {
         </div></section>
       <div className="hr-form-f"><Link href={a.id ? `/hire/jobs/${a.id}` : "/hire/jobs"} className="btn out">Cancel</Link><button type="submit" className="btn pri" disabled={busy || !a.title.trim()}>{busy ? "Saving…" : a.id ? "Save job" : "Create job"}</button></div>
     </form>
-  );
-}
-
-export function JobStateMenu({ id, status, visibility, priority }: { id: number; status: string; visibility: string; priority: boolean }) {
-  const [busy, run] = useRun();
-  const router = useRouter();
-  const go = (p: Parameters<typeof setJobState>[1]) => run(() => setJobState(id, p), () => router.refresh());
-  return (
-    <div className="row-acts">
-      <select className="inp sm" aria-label="Visibility" value={visibility} disabled={busy} onChange={(e) => go({ visibility: e.target.value as "online" })}><option value="online">Online</option><option value="offline">Offline</option><option value="confidential">Confidential</option></select>
-      <select className="inp sm" aria-label="Job status" value={status} disabled={busy || status === "filled"} onChange={(e) => go({ status: e.target.value as "open" })}>{status === "filled" ? <option value="filled">Filled</option> : null}<option value="open">Open</option><option value="on_hold">On hold</option><option value="closed">Closed</option></select>
-      <button type="button" className={`btn sm ${priority ? "pri" : "out"}`} disabled={busy} onClick={() => go({ priority: !priority })} aria-pressed={priority}>{priority ? "★ Priority" : "☆ Mark priority"}</button>
-    </div>
   );
 }
 

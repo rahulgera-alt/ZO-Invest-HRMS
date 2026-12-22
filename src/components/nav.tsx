@@ -30,11 +30,6 @@ const TIME_TABS = [
   { href: "/time/tracking", label: "Attendance Tracking" }, { href: "/time/leave", label: "Leave" }, { href: "/time/reports", label: "Reports" },
 ];
 
-const HIRE_TABS = [
-  { href: "/hire", label: "Home" }, { href: "/hire/jobs", label: "Jobs" }, { href: "/hire/candidates", label: "Candidates" }, { href: "/hire/interviews", label: "Interviews" },
-  { href: "/hire/requisitions", label: "Requisitions" }, { href: "/hire/preboarding", label: "Preboarding" }, { href: "/hire/reports", label: "Reports" },
-  { href: "/hire/career", label: "Career site" }, { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/settings", label: "Settings" },
-];
 /** Admin Org flyout with Keka's nested submenus. */
 const ORG_ADMIN_MENU: Sub[] = [
   { href: "/org/dashboard", label: "Dashboard", kids: [{ href: "/org/dashboard", label: "Overview" }, { href: "/org/dashboard/reports", label: "Reports" }] },
@@ -119,7 +114,7 @@ export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: 
 }
 
 /** Uppercase tabs in the top bar, per section (Apps Script #topTabs). */
-export function TopTabs({ isAdmin, isManager }: { isManager?: boolean; isAdmin: boolean }) {
+export function TopTabs({ isAdmin }: { isManager?: boolean; isAdmin: boolean }) {
   const path = usePathname();
   const sp = useSearchParams();
   const emp = sp.get("emp");
@@ -144,10 +139,7 @@ export function TopTabs({ isAdmin, isManager }: { isManager?: boolean; isAdmin: 
   if (path.startsWith("/forms/")) tabs = [{ href: "/forms/feedback", label: "Feedback Box" }, { href: "/forms/finance", label: "Finance Helpdesk" }];
   if (path === "/admin/forms") tabs = [{ href: "/admin/forms", label: "Form responses" }];
   if (path === "/org/add-employee") tabs = [{ href: "/org", label: "Directory" }, { href: path, label: "Add employee" }];
-  if (path.startsWith("/hire")) tabs = isAdmin ? HIRE_TABS : [
-    { href: "/hire/refer", label: "Internal jobs" }, { href: "/hire/interviews", label: "My interviews" },
-    ...(isManager ? [{ href: "/hire/requisitions", label: "Requisitions" }] : []),
-  ];
+  if (path.startsWith("/hire")) tabs = []; // Hire draws its own menu (components/hire/hire-bar.tsx).
   return (
     <div className="tabs" id="topTabs">
       {tabs.map((t) => <Link key={t.href} href={t.href} className={t.href.split("?")[0] === path || (t.href.startsWith("/time/") && path.startsWith(`${t.href}/`)) || (t.href === "/time/approvals" && path === "/time/leave-requests") || ((t.href === "/org/exits" || t.href === "/org/onboarding" || t.href === "/org/dashboard" || t.href.startsWith("/hire/")) && path.startsWith(`${t.href}/`)) || (t.href === "/hire/candidates" && path.startsWith("/hire/candidates")) ? "on" : ""}>{t.label}</Link>)}

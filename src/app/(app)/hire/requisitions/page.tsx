@@ -12,7 +12,7 @@ import { RequisitionButton } from "@/components/hire/hire-ui";
 export const metadata = { title: "Hire · Requisitions" };
 const TABS = [["pending", "Pending approval"], ["approved", "Approved"], ["all", "All"]] as const;
 
-export default async function Requisitions({ searchParams }: { searchParams: Promise<{ st?: string }> }) {
+export default async function Requisitions({ searchParams }: { searchParams: Promise<{ st?: string; new?: string }> }) {
   const v = await requireViewer();
   const admin = isHireAdmin(v);
   if (!admin && !v.isManager) redirect("/hire/refer");
@@ -31,7 +31,7 @@ export default async function Requisitions({ searchParams }: { searchParams: Pro
   const list = mine.filter(({ r }) => st === "all" || r.status === st);
   return (
     <>
-      <div className="ta-head"><h2>Requisitions</h2><div className="ta-head-r"><RequisitionButton lk={lk} me={v.id} /></div></div>
+      <div className="ta-head"><h2>Requisitions</h2><div className="ta-head-r"><RequisitionButton key={sp.new ?? "x"} lk={lk} me={v.id} autoOpen={sp.new === "1"} /></div></div>
       <p className="muted small" style={{ marginTop: -6 }}>A requisition is approved headcount. Managers raise it, HR approves it, and an approved requisition turns into a job with “Start hiring”.</p>
       <div className="ta-sub">{TABS.map(([k, l]) => <Link key={k} href={`/hire/requisitions?st=${k}`} className={k === st ? "on" : ""}>{l} ({mine.filter(({ r }) => k === "all" || r.status === k).length})</Link>)}</div>
       <section className="card scroll-x"><table className="grid"><thead><tr><th>Requisition</th><th>Openings</th><th>Budget</th><th>Due</th><th>Requested by</th><th>Hiring manager</th><th>Status</th><th>Job</th></tr></thead><tbody>

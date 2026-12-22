@@ -5,6 +5,7 @@ import { pendingCount } from "@/lib/inbox";
 import { viewChoices } from "@/lib/target";
 import { SideNav, TopTabs, ViewAs, ThemeButton, MeMenu } from "@/components/nav";
 import { TopSearch } from "@/components/top-search";
+import { HeaderSearch } from "@/components/hire/hire-search";
 import { NotifBell } from "@/components/notif-bell";
 import { notificationsFor } from "@/lib/notifications";
 import { missingDays } from "@/lib/attendance";
@@ -42,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TopTabs isManager={nav.isManager} isAdmin={nav.isPeopleAdmin} />
           </Suspense>
           <div className="sp" />
-          <TopSearch isAdmin={nav.isPeopleAdmin} isManager={nav.isManager} />
+          <Suspense fallback={<TopSearch isAdmin={nav.isPeopleAdmin} isManager={nav.isManager} />}><HeaderSearch isAdmin={nav.isPeopleAdmin} isManager={nav.isManager} /></Suspense>
           {v.via === "dev" ? <span className="pill warn hide-sm" data-tip="Signed in without a password on a local dev server">Dev sign-in</span> : null}
           <Suspense fallback={null}>
             <ViewAs choices={choices} myId={v.id} current={current} />
