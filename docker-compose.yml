@@ -1,0 +1,69 @@
+name: zoinvest-hrms
+
+services:
+  backend:
+    image: ${HRMS_BACKEND_IMAGE:-zoinvest-hrms-backend:local}
+    build: ./backend
+    restart: unless-stopped
+    init: true
+    mem_limit: 512m
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: "4000"
+    volumes:
+      - hrms_uploads:/app/uploads
+    networks:
+      default:
+      zo-shared:
+        aliases:
+          - zoinvest-hrms-backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  frontend:
+    image: ${HRMS_FRONTEND_IMAGE:-zoinvest-hrms-frontend:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    init: true
+    mem_limit: 384m
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_API_URL: "http://backend:4000"
+      # Keep "false" only on HTTP-only VPN staging; set "true" once HTTPS/TLS reverse proxy is in front.
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+    ports:
+      - "${HRMS_FRONTEND_PORT:-8080}:3000" # NEVER use port 80 (reserved for ZO Alum / reverse proxy)
+    networks:
+      - default
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+networks:
+  zo-shared:
+    external: true
+
+volumes:
+  hrms_uploads:

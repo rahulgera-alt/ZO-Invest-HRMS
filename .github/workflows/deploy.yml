@@ -1,0 +1,126 @@
+name: Deploy ZO-Invest-HRMS to Staging VM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-zoinvest-hrms-staging
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      frontend_image: ${{ steps.meta.outputs.frontend_image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute lowercase GHCR image tags
+        id: meta
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA="${GITHUB_SHA::12}"
+          echo "owner=$OWNER" >> "$GITHUB_OUTPUT"
+          echo "backend_image=ghcr.io/${OWNER}/zoinvest-hrms-backend:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=ghcr.io/${OWNER}/zoinvest-hrms-frontend:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.backend_image }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/zoinvest-hrms-backend:staging
+          cache-from: type=gha,scope=zoinvest-hrms-backend
+          cache-to: type=gha,mode=max,scope=zoinvest-hrms-backend
+
+      - name: Build and push frontend image (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.frontend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.frontend_image }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/zoinvest-hrms-frontend:staging
+          cache-from: type=gha,scope=zoinvest-hrms-frontend
+          cache-to: type=gha,mode=max,scope=zoinvest-hrms-frontend
+
+  deploy:
+    needs: build-and-push
+    runs-on: [self-hosted, Linux, X64, hrms-staging]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout compose config
+        uses: actions/checkout@v4
+
+      - name: Sync compose config without touching VM env files
+        run: |
+          rsync -a --delete \
+            --exclude '.git' \
+            --exclude '.env' \
+            --exclude '.env.local' \
+            --exclude 'backend/.env' \
+            --exclude 'backend/.env.staging' \
+            --exclude 'backend/uploads' \
+            --exclude 'backend/exports' \
+            --exclude 'node_modules' \
+            --exclude 'backend/node_modules' \
+            --exclude '.next' \
+            "$GITHUB_WORKSPACE/" /opt/zoinvest-hrms/
+
+      - name: Ensure shared Docker network exists
+        run: docker network inspect zo-shared >/dev/null 2>&1 || docker network create zo-shared
+
+      - name: Show host memory and disk before pull
+        run: |
+          free -h
+          df -h /
+
+      - name: Pull prebuilt images and restart containers
+        working-directory: /opt/zoinvest-hrms
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          HRMS_BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend_image }}
+          HRMS_FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend_image }}
+        run: |
+          set -e
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker compose pull
+          docker compose up -d --no-build --wait --wait-timeout 150
+          docker compose ps
+
+      - name: Verify frontend health endpoint
+        run: curl -fsS http://127.0.0.1:8080/api/health && echo ""
+
+      - name: Prune dangling images only
+        run: docker image prune -f
