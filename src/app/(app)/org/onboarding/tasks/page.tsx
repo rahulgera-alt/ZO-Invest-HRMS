@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getLifecycleState } from "@/lib/api-store";
 import { OWNER, TASK_STATUS } from "@/lib/exit-rules";
 import { todayIST } from "@/lib/dates";
 import { fD } from "@/lib/fmt";
@@ -12,10 +10,15 @@ export const metadata = { title: "Onboarding · Tasks" };
 
 export default async function OnbTasks({ searchParams }: { searchParams: Promise<{ status?: string; owner?: string; overdue?: string }> }) {
   const sp = await searchParams;
-  const db = await getDb();
-  const who = alias(t.employees, "who");
-  const rows = await db.select({ task: t.onboardingTasks, name: t.employees.displayName, assignee: who.displayName }).from(t.onboardingTasks)
-    .innerJoin(t.employees, eq(t.onboardingTasks.employeeId, t.employees.id)).leftJoin(who, eq(t.onboardingTasks.assigneeId, who.id)).orderBy(asc(t.onboardingTasks.dueDate));
+  const [lc, core] = await Promise.all([getLifecycleState(), getCoreState()]);
+  const em = empMap(core.employees);
+  const rows = [...lc.onboardingTasks]
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .map((task) => ({
+      task,
+      name: em.get(task.employeeId)?.displayName ?? "Former employee",
+      assignee: task.assigneeId ? em.get(task.assigneeId)?.displayName ?? null : null,
+    }));
   const today = todayIST();
   const st = sp.status ?? "open";
   const list = rows.filter(({ task }) => (st === "open" ? task.status !== "done" : st === "all" || task.status === st) && (!sp.owner || task.owner === sp.owner) && (!sp.overdue || (task.status !== "done" && task.dueDate < today)));

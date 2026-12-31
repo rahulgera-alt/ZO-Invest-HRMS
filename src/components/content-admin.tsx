@@ -5,7 +5,7 @@ import { saveQuickLink, quickLinkOp, saveDocument, documentOp, acknowledgeDocume
 import { toast } from "@/components/toast";
 import { Modal } from "@/components/time/modal";
 
-type QL = { id: number; title: string; kind: "link" | "form" | "file"; url: string | null; active: boolean };
+type QL = { id: string; title: string; kind: "link" | "form" | "file"; url: string | null; active: boolean };
 const KIND = { link: "Hyperlink", form: "Google Form", file: "Document" } as const;
 
 function QuickLinkForm({ link, onDone }: { link?: QL; onDone: () => void }) {
@@ -48,7 +48,7 @@ function QuickLinkForm({ link, onDone }: { link?: QL; onDone: () => void }) {
 export function QuickLinksAdmin({ links }: { links: QL[] }) {
   const [edit, setEdit] = useState<QL | "new" | null>(null);
   const [busy, start] = useTransition();
-  const op = (id: number, o: string) => start(async () => { const fd = new FormData(); fd.set("id", String(id)); fd.set("op", o); await quickLinkOp(fd); if (o === "delete") toast("Quick link removed"); });
+  const op = (id: string, o: string) => start(async () => { const fd = new FormData(); fd.set("id", String(id)); fd.set("op", o); await quickLinkOp(fd); if (o === "delete") toast("Quick link removed"); });
   return (
     <div className="card">
       <div className="card-h"><h3>Quick Links</h3><span className="count">{links.length}</span><button type="button" className="btn pri sm" style={{ marginLeft: "auto" }} onClick={() => setEdit("new")}>Add quick link</button></div>
@@ -76,7 +76,7 @@ export function QuickLinksAdmin({ links }: { links: QL[] }) {
   );
 }
 
-type DocRow = { id: number; title: string; category: string; description: string | null; url: string; requiresAck: boolean; active: boolean; acks: number; updated: string };
+type DocRow = { id: string; title: string; category: string; description: string | null; url: string; requiresAck: boolean; active: boolean; acks: number; updated: string };
 
 function DocForm({ doc, categories, onDone }: { doc?: DocRow; categories: string[]; onDone: () => void }) {
   const [state, action, pending] = useFormAction<CState>(async (prev, fd) => {
@@ -131,7 +131,7 @@ export function DocumentsAdmin({ docs, headcount }: { docs: DocRow[]; headcount:
   );
 }
 
-export function AckButton({ id, title }: { id: number; title: string }) {
+export function AckButton({ id, title }: { id: string; title: string }) {
   const [busy, start] = useTransition();
   return (
     <button type="button" className="btn pri sm" disabled={busy} onClick={() => {

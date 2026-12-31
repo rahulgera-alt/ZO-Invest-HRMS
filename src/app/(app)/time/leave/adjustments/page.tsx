@@ -1,6 +1,4 @@
-import { desc, eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { fD, n2 } from "@/lib/fmt";
 import { todayIST } from "@/lib/dates";
@@ -11,14 +9,17 @@ export const metadata = { title: "Initial Leave Adjustments" };
 
 export default async function InitialAdjustments() {
   await requirePeopleAdmin();
-  const db = await getDb();
-  const by = alias(t.employees, "by");
-  const [{ plans, people }, rows] = await Promise.all([
-    planMembers(),
-    db.select({ c: t.leaveCredits, name: t.employees.displayName, code: t.employees.code, type: t.leaveTypes.name, by: by.displayName }).from(t.leaveCredits)
-      .innerJoin(t.employees, eq(t.leaveCredits.employeeId, t.employees.id)).innerJoin(t.leaveTypes, eq(t.leaveCredits.leaveTypeId, t.leaveTypes.id)).leftJoin(by, eq(t.leaveCredits.createdById, by.id))
-      .where(eq(t.leaveCredits.source, "opening")).orderBy(desc(t.leaveCredits.createdAt)),
-  ]);
+  const [{ plans, people }, core, tl] = await Promise.all([planMembers(), getCoreState(), getTimeLeaveState()]);
+  const em = empMap(core.employees);
+  const ltMap = new Map(tl.leaveTypes.map((x) => [x.id, x]));
+  const rows = tl.leaveCredits
+    .filter((c) => c.source === "opening")
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map((c) => {
+      const emp = em.get(c.employeeId);
+      const by = c.createdById ? em.get(c.createdById) : undefined;
+      return { c, name: emp?.displayName ?? "Former employee", code: emp?.code ?? "", type: ltMap.get(c.leaveTypeId)?.name ?? "Leave", by: by?.displayName ?? null };
+    });
   const template = people.flatMap((e) => { const ty = plans.find((p) => p.id === e.planId)?.types.find((x) => x.pt.configured && x.type.active && x.pt.accrual !== "unlimited"); return ty ? [`${e.code},${ty.type.code},,${todayIST()},`] : []; });
   return (
     <>

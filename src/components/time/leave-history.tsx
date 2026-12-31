@@ -16,7 +16,7 @@ export type HistRow = {
   actionOn: string;
   note: string;
   reason: string;
-  cancel?: { leaveId: number; label: string };
+  cancel?: { leaveId: string; label: string };
 };
 
 const PAGE = 10;

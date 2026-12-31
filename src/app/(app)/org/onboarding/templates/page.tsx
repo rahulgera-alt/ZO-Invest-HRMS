@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
 import { OWNER } from "@/lib/exit-rules";
 import { TASK_WHEN } from "@/lib/onboarding-rules";
 import { OnbTemplateTools } from "@/components/onboarding/onb-ui";
@@ -9,8 +8,8 @@ export const metadata = { title: "Onboarding · Task templates" };
 
 export default async function OnbTemplates({ searchParams }: { searchParams: Promise<{ when?: string }> }) {
   const sp = await searchParams;
-  const db = await getDb();
-  const all = await db.select().from(t.onboardingTaskTemplates).orderBy(asc(t.onboardingTaskTemplates.sort), asc(t.onboardingTaskTemplates.id));
+  const { onboardingTaskTemplates } = await getLifecycleState();
+  const all = [...onboardingTaskTemplates].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
   const rows = all.filter((r) => !sp.when || r.stage === sp.when);
   return (
     <>

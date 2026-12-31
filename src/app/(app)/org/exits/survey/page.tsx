@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { isNotNull } from "drizzle-orm";
-import { t } from "@/db";
 import { listExits } from "@/lib/exits";
 import { SURVEY } from "@/lib/exit-rules";
 import { fD } from "@/lib/fmt";
@@ -10,7 +8,7 @@ export const metadata = { title: "Exits · Exit survey" };
 
 export default async function Survey() {
   await exitAdmin();
-  const rows = await listExits(isNotNull(t.exits.surveyAt));
+  const rows = await listExits((x) => Boolean(x.surveyAt));
   const avg = (k: string) => { const v = rows.map((r) => Number(r.x.survey?.[k])).filter((n) => n > 0); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : "—"; };
   const top = (k: string) => { const m = new Map<string, number>(); for (const r of rows) { const a = r.x.survey?.[k]; if (a) m.set(a, (m.get(a) ?? 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]); };
   return (

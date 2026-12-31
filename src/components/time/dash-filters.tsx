@@ -1,7 +1,7 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-type Opt = { id: number; name: string };
+type Opt = { id: string; name: string };
 
 /** Department / Location dropdowns and the date range; each change updates the URL so the view is shareable. */
 export function DashFilters({ depts, locs, from, to, showRange }: { depts?: Opt[]; locs?: Opt[]; from?: string; to?: string; showRange?: boolean }) {

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Viewer } from "@/lib/auth/current";
-import type * as t from "@/db/schema";
+import type * as T from "@/lib/types";
 import { leaveBalances, leaveHistory, leaveLedger, type Balance } from "@/lib/leave";
 import { getHolidays, getSettings } from "@/lib/settings";
 import { addDays, todayIST } from "@/lib/dates";
@@ -10,8 +10,7 @@ import type { ApplyProps } from "@/components/time/apply-leave";
 
 const shown = (b: Balance) => b.type.accrual !== "credits_only" || b.accrued > 0;
 
-/** Everything the Home and Leave pages need for balance cards and the Request Leave drawer. */
-export async function leaveView(v: Viewer, emp: t.Employee, opts: { ledger?: boolean } = {}) {
+export async function leaveView(v: Viewer, emp: T.Employee, opts: { ledger?: boolean } = {}) {
   const today = todayIST();
   const [balances, history, hol, settings, ledger] = await Promise.all([
     leaveBalances(emp.id), leaveHistory(emp.id), getHolidays(), getSettings(), opts.ledger ? leaveLedger(emp.id) : Promise.resolve(null),

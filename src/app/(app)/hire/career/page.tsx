@@ -22,7 +22,7 @@ export default async function CareerAdmin({ searchParams }: { searchParams: Prom
   const days = Array.from({ length: n }, (_, i) => iso(new Date(now - (n - 1 - i) * DAY)));
   const count = days.map((d) => site.filter((x) => iso(x.a.createdAt) === d).length);
   const top = Math.max(5, ...count);
-  const from = new Map<number, number>();
+  const from = new Map<string, number>();
   for (const x of site) from.set(x.a.jobId, (from.get(x.a.jobId) ?? 0) + 1);
   return (
     <>

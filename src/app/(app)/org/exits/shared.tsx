@@ -1,22 +1,20 @@
 import "server-only";
-import { asc, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { getExitSettings } from "@/lib/exits";
 import { lookups } from "@/lib/people";
 import { InitiateExitButton } from "@/components/exits/exit-ui";
 
-/** HR only. While previewing someone the Exits layout shows a notice instead of these pages. */
 export async function exitAdmin() {
   return requirePeopleAdmin();
 }
 
 export async function Initiate() {
-  const db = await getDb();
-  const [s, people] = await Promise.all([
-    getExitSettings(),
-    db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName)),
-  ]);
+  const [s, core] = await Promise.all([getExitSettings(), getCoreState()]);
+  const people = core.employees
+    .filter((e) => e.status !== "exited")
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((e) => ({ id: e.id, name: e.displayName }));
   return <InitiateExitButton info={{ people, resignationReasons: s.resignationReasons, terminationReasons: s.terminationReasons }} />;
 }
 

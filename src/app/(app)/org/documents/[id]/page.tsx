@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { backendData } from "@/lib/backend";
+import { getContentState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { fD } from "@/lib/fmt";
 import { AckButton } from "@/components/content-admin";
@@ -11,17 +11,19 @@ const fmtAt = (d: Date) => `${fD(d.toISOString().slice(0, 10))} ${d.toLocaleTime
 
 export default async function DocumentView({ params }: { params: Promise<{ id: string }> }) {
   const v = await requireViewer();
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-  const db = await getDb();
-  const [d] = await db.select().from(t.documents).where(and(eq(t.documents.id, id), eq(t.documents.active, 1)));
+  const id = (await params).id.trim();
+  if (!id) notFound();
+  const { documents } = await getContentState();
+  const d = documents.find((x) => x.id === id && x.active);
   if (!d) notFound();
-  const [[f], [ack], folder] = await Promise.all([
-    db.select({ name: t.files.name, mime: t.files.mime, size: t.files.size }).from(t.files).where(eq(t.files.id, d.fileId)),
-    db.select().from(t.documentAcks).where(and(eq(t.documentAcks.documentId, d.id), eq(t.documentAcks.employeeId, v.id))),
-    db.select({ id: t.documents.id }).from(t.documents).where(and(eq(t.documents.active, 1), eq(t.documents.category, d.category))).orderBy(asc(t.documents.title)),
-  ]);
-  if (!f) notFound();
+  let f: { name: string; mime: string; size: number };
+  try {
+    f = await backendData<{ name: string; mime: string; size: number }>(`/api/hrms/files/${encodeURIComponent(d.fileId)}/meta`);
+  } catch {
+    notFound();
+  }
+  const ack = d.acks.find((a) => a.employeeId === v.id);
+  const folder = documents.filter((x) => x.active && x.category === d.category).sort((a, b) => a.title.localeCompare(b.title));
   const i = folder.findIndex((x) => x.id === d.id);
   const back = `/org/documents?cat=${encodeURIComponent(d.category)}`;
 

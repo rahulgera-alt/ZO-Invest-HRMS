@@ -1,39 +1,35 @@
 import "server-only";
 import { cache } from "react";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { addDays, DOW, dowOf, monthEnd, todayIST } from "@/lib/dates";
 import { DEFAULT_POLICY, readPolicy, type ClockAccess, type Per, type PolicyConfig, type WorkRule } from "@/lib/policy-config";
 
 export const allPolicies = cache(async () => {
-  const db = await getDb();
-  const rows = await db.select().from(t.timePolicies).orderBy(t.timePolicies.name);
-  return rows.map((r) => ({ id: r.id, name: r.name, description: r.description ?? "", isDefault: !!r.isDefault, config: readPolicy(r.config) }));
+  const { timePolicies } = await getTimeLeaveState();
+  return [...timePolicies]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((r) => ({ id: r.id, name: r.name, description: r.description ?? "", isDefault: !!r.isDefault, config: readPolicy(r.config) }));
 });
 
-/** The policy an employee is on: their own, or the default one. */
-export const policyFor = cache(async (employeeId: number): Promise<PolicyConfig> => {
-  const db = await getDb();
-  const [[e], all] = await Promise.all([db.select({ pid: t.employees.timePolicyId }).from(t.employees).where(eq(t.employees.id, employeeId)), allPolicies()]);
-  return (all.find((p) => p.id === e?.pid) ?? all.find((p) => p.isDefault))?.config ?? DEFAULT_POLICY;
+export const policyFor = cache(async (employeeId: string): Promise<PolicyConfig> => {
+  const [{ employees }, all] = await Promise.all([getCoreState(), allPolicies()]);
+  const e = employees.find((x) => x.id === employeeId);
+  return (all.find((p) => p.id === e?.timePolicyId) ?? all.find((p) => p.isDefault))?.config ?? DEFAULT_POLICY;
 });
 
-/** Which clock-in button (if any) this person gets today. */
-export async function clockAccess(employeeId: number): Promise<ClockAccess> {
+export async function clockAccess(employeeId: string): Promise<ClockAccess> {
   const c = await policyFor(employeeId);
   if (c.web || (c.biometric && c.forgotCard)) return { mode: "web", comment: false, approval: false };
   const kinds = [...(c.wfh.allowed && c.wfh.clock ? ["wfh" as const] : []), ...(c.od.allowed && c.od.clock ? ["on_duty" as const] : [])];
   if (kinds.length) {
-    const db = await getDb(), today = todayIST();
-    const [r] = await db.select({ id: t.attendanceRequests.id }).from(t.attendanceRequests).where(and(
-      eq(t.attendanceRequests.employeeId, employeeId), inArray(t.attendanceRequests.kind, kinds), eq(t.attendanceRequests.status, "approved"),
-      lte(t.attendanceRequests.fromDate, today), gte(t.attendanceRequests.toDate, today))).limit(1);
+    const { attendanceRequests } = await getTimeLeaveState();
+    const today = todayIST();
+    const r = attendanceRequests.find((x) => x.employeeId === employeeId && kinds.includes(x.kind as "wfh" | "on_duty") && x.status === "approved" && x.fromDate <= today && x.toDate >= today);
     if (r) return { mode: "web", comment: false, approval: false };
   }
   return c.remote.allowed ? { mode: "remote", comment: c.remote.comment, approval: c.remote.approval } : null;
 }
 
-/** The week (Mon–Sun) / month / quarter / year that contains `d`. */
 export function periodOf(d: string, per: Per): [string, string] {
   if (per === "week") { const mon = addDays(d, -((dowOf(d) + 6) % 7)); return [mon, addDays(mon, 6)]; }
   const y = d.slice(0, 4);
@@ -47,7 +43,6 @@ type Prior = { fromDate: string; payload: Record<string, string | number> };
 const inPeriod = (prior: Prior[], d: string, per: Per) => { const [a, b] = periodOf(d, per); return prior.filter((r) => r.fromDate >= a && r.fromDate <= b); };
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** WFH / On duty rules. `prior` = this person's other pending or approved requests of the same kind. */
 export function checkWork(r: WorkRule, what: string, q: { from: string; days: string[]; units: number; half: boolean; file: boolean }, prior: Prior[], isOff: (d: string) => boolean): { error: string } | { auto: boolean } {
   const no = (error: string) => ({ error });
   const today = todayIST();
@@ -90,7 +85,6 @@ export function checkPartial(c: PolicyConfig, date: string, when: string, minute
   return used + minutes > l.n ? `Limit is ${l.n} minutes a ${l.per}; you've already used or requested ${used}.` : null;
 }
 
-/** Metres between two points (haversine). */
 export function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371000, r = Math.PI / 180;
   const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;

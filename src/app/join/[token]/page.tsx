@@ -1,7 +1,5 @@
-import { eq } from "drizzle-orm";
+import { backendData } from "@/lib/backend";
 import { inr } from "@/lib/hire-rules";
-import { getDb, t } from "@/db";
-import { getOnboardingSettings } from "@/lib/onboarding";
 import { fD } from "@/lib/fmt";
 import { Toaster } from "@/components/toast";
 import { PortalRespond, PortalUpload } from "@/components/onboarding/onb-ui";
@@ -9,12 +7,20 @@ import { PortalRespond, PortalUpload } from "@/components/onboarding/onb-ui";
 export const metadata = { title: "Your offer · ZOInvest", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-/** Candidate portal: no sign-in. The unguessable link is the key, and it stops working once the person is hired or archived. */
+type PortalData = {
+  firstName: string;
+  designation?: string | null;
+  stage: "preboarding" | "offer_released" | "offer_accepted" | "offer_declined" | "hired" | "archived";
+  offer?: { ctc: string; joiningDate: string; letter: string } | null;
+  docs: Array<{ name: string; required: boolean; status: "pending" | "uploaded" | "verified" | "rejected"; fileName?: string; note?: string }>;
+  welcome?: string;
+};
+
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const db = await getDb();
-  const [c] = token.length >= 20 ? await db.select().from(t.candidates).where(eq(t.candidates.token, token)) : [];
-  const s = await getOnboardingSettings();
+  const c = token.length >= 20
+    ? await backendData<PortalData | null>(`/api/hrms/public/join/${encodeURIComponent(token)}`, { skipAuth: true }).catch(() => null)
+    : null;
   const live = c && !["hired", "archived"].includes(c.stage);
   return (
     <div className="join">
@@ -25,11 +31,11 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
         ) : (
           <>
             <h1>Hi {c.firstName}, welcome to ZOInvest</h1>
-            <p className="muted">{s.welcome}</p>
+            <p className="muted">{c.welcome || "Welcome to ZOInvest!"}</p>
             <div className="join-steps">
               <span className={c.offer ? "done" : "cur"}>1. Offer</span>
               <span className={c.stage === "offer_accepted" ? "done" : c.offer ? "cur" : ""}>2. Accept</span>
-              <span className={c.docs.filter((d) => d.required).every((d) => d.fileId) ? "done" : "cur"}>3. Documents</span>
+              <span className={c.docs.filter((d) => d.required).every((d) => d.status === "uploaded" || d.status === "verified") ? "done" : "cur"}>3. Documents</span>
             </div>
             <h2>Your offer</h2>
             {!c.offer ? <p className="muted">Your offer letter will appear here once HR releases it. You can upload your documents in the meantime.</p> : (

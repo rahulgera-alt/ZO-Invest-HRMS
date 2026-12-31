@@ -6,7 +6,7 @@ import { toast } from "@/components/toast";
 import { CancelLeaveDialog } from "./cancel-leave";
 
 /** ⋮ on a pending leave request row → "Cancel request" (Apps Script reqRow menu). */
-export function ReqMenu({ leaveId, label }: { leaveId: number; label: string }) {
+export function ReqMenu({ leaveId, label }: { leaveId: string; label: string }) {
   const [open, setOpen] = useState(false);
   const [dlg, setDlg] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -25,7 +25,7 @@ export function ReqMenu({ leaveId, label }: { leaveId: number; label: string }) 
   );
 }
 
-export function WithdrawButton({ id }: { id: number }) {
+export function WithdrawButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   return (
     <button type="button" className="btn-cx" disabled={pending} onClick={() => start(async () => {

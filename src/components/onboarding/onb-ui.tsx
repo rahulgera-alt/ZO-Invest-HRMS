@@ -13,7 +13,7 @@ import { Modal } from "@/components/time/modal";
 import { Check } from "@/components/time/policy-editor";
 import { Bin, Pencil } from "@/components/time/policy-ui";
 
-type Res = { ok?: string; error?: string; id?: number };
+type Res = { ok?: string; error?: string; id?: string };
 function useRun() {
   const [busy, start] = useTransition();
   const run = (fn: () => Promise<Res>, after?: (r: Res) => void) => start(async () => {
@@ -31,9 +31,9 @@ const Foot = ({ onClose, busy, label, go, danger, off }: { onClose: () => void; 
 );
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-type Opt = { id: number; name: string };
+type Opt = { id: string; name: string };
 export type Lookups = { departments: Opt[]; locations: Opt[]; managers: Opt[] };
-export type CandForm = { id: number | null; firstName: string; lastName: string; email: string; phone: string; gender: string; designation: string; departmentId: number | null; locationId: number | null; managerId: number | null; employmentType: "full_time" | "intern" | "contract" | "consultant"; joiningDate: string };
+export type CandForm = { id: string | null; firstName: string; lastName: string; email: string; phone: string; gender: string; designation: string; departmentId: string | null; locationId: string | null; managerId: string | null; employmentType: "full_time" | "intern" | "contract" | "consultant"; joiningDate: string };
 const EMPTY: CandForm = { id: null, firstName: "", lastName: "", email: "", phone: "", gender: "", designation: "", departmentId: null, locationId: null, managerId: null, employmentType: "full_time", joiningDate: "" };
 
 /** Keka "Add candidate": the minimum record needed to start preboarding. */
@@ -43,7 +43,7 @@ export function CandidateButton({ lk, value, label = "+ Add candidate" }: { lk: 
   const [busy, run] = useRun();
   const router = useRouter();
   const sel = (k: "departmentId" | "locationId" | "managerId", l: string, opts: Opt[]) => (
-    <div><label htmlFor={`cf-${k}`}>{l}</label><select className="inp" id={`cf-${k}`} value={a[k] ?? ""} onChange={(e) => setA({ ...a, [k]: e.target.value ? Number(e.target.value) : null })}><option value="">Select</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+    <div><label htmlFor={`cf-${k}`}>{l}</label><select className="inp" id={`cf-${k}`} value={a[k] ?? ""} onChange={(e) => setA({ ...a, [k]: e.target.value || null })}><option value="">Select</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
   );
   return (
     <>
@@ -75,7 +75,7 @@ export function CandidateButton({ lk, value, label = "+ Add candidate" }: { lk: 
   );
 }
 
-export type OfferCtx = { candidateId: number; template: string; values: Partial<Record<(typeof PLACEHOLDERS)[number], string>>; offer: { ctc: string; joiningDate: string; letter: string } | null; joiningDate: string | null };
+export type OfferCtx = { candidateId: string; template: string; values: Partial<Record<(typeof PLACEHOLDERS)[number], string>>; offer: { ctc: string; joiningDate: string; letter: string } | null; joiningDate: string | null };
 
 /** Create / revise the offer from the template; placeholders fill in as you type. */
 export function OfferButton({ ctx }: { ctx: OfferCtx }) {
@@ -108,7 +108,7 @@ export function OfferButton({ ctx }: { ctx: OfferCtx }) {
   );
 }
 
-export function CandidateActions({ id, stage, token }: { id: number; stage: string; token: string }) {
+export function CandidateActions({ id, stage, token }: { id: string; stage: string; token: string }) {
   const [dlg, setDlg] = useState<"accept" | "decline" | "archive" | "hire" | "link" | null>(null);
   const [note, setNote] = useState("");
   const [busy, run] = useRun();
@@ -143,7 +143,7 @@ export function CandidateActions({ id, stage, token }: { id: number; stage: stri
   );
 }
 
-export function DocVerify({ id, index, name, status }: { id: number; index: number; name: string; status: string }) {
+export function DocVerify({ id, index, name, status }: { id: string; index: number; name: string; status: string }) {
   const [rej, setRej] = useState(false);
   const [note, setNote] = useState("");
   const [busy, run] = useRun();
@@ -163,7 +163,7 @@ export function DocVerify({ id, index, name, status }: { id: number; index: numb
 
 /* ───────── Onboarding tasks ───────── */
 
-export function OnbTaskStatus({ id, status, kind, hasFile }: { id: number; status: "not_started" | "in_progress" | "done"; kind: "general" | "document"; hasFile: boolean }) {
+export function OnbTaskStatus({ id, status, kind, hasFile }: { id: string; status: "not_started" | "in_progress" | "done"; kind: "general" | "document"; hasFile: boolean }) {
   const [busy, run] = useRun();
   const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
@@ -183,7 +183,7 @@ export function OnbTaskStatus({ id, status, kind, hasFile }: { id: number; statu
   );
 }
 
-type OTpl = { id: number; title: string; description: string | null; owner: "employee" | "manager" | "hr"; stage: "before_joining" | "joining_day" | "after_joining"; days: number; kind: "general" | "document"; active: boolean };
+type OTpl = { id: string; title: string; description: string | null; owner: "employee" | "manager" | "hr"; stage: "before_joining" | "joining_day" | "after_joining"; days: number; kind: "general" | "document"; active: boolean };
 export function OnbTemplateTools({ row }: { row?: OTpl }) {
   const [open, setOpen] = useState(false);
   const [del, setDel] = useState(false);

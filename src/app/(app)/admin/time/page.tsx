@@ -1,5 +1,4 @@
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { getHolidays, getSettings } from "@/lib/settings";
 import { fmtDay, todayIST } from "@/lib/dates";
@@ -10,12 +9,10 @@ export const metadata = { title: "Time & leave settings" };
 
 export default async function AdminTime() {
   await requirePeopleAdmin();
-  const db = await getDb();
-  const [settings, hol, syncRow] = await Promise.all([
-    getSettings(), getHolidays(),
-    db.select().from(t.settings).where(eq(t.settings.key, "cosec_last_sync")),
+  const [settings, hol, core] = await Promise.all([
+    getSettings(), getHolidays(), getCoreState(),
   ]);
-  const sync = syncRow[0]?.value as { at: string; received: number; written: number; skippedLocked: number; unmatched: string[] } | undefined;
+  const sync = core.settings.cosec_last_sync as { at: string; received: number; written: number; skippedLocked: number; unmatched: string[] } | undefined;
   const year = todayIST().slice(0, 4);
 
   return (

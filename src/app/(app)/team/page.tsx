@@ -31,7 +31,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const calPeople: Person[] = [{ id: lead.id, name: lead.displayName, code: lead.code, dept: "", loc: "" }, ...ps];
   const [todayDays, monthDays] = await Promise.all([daysFor(ps, today, today), daysFor(calPeople, ymd(y, mo, 1), ymd(y, mo, dim))]);
   const b = todayBuckets(ps, todayDays, today);
-  const todayOf = (id: number) => todayDays.get(id)?.[0];
+  const todayOf = (id: string) => todayDays.get(id)?.[0];
   const onLeave = team.filter((p) => todayOf(p.id)?.kind === "leave");
   const notIn = team.filter((p) => b.notIn.includes(p.name));
 
@@ -148,6 +148,6 @@ function statusOf(r?: DayRow) {
   return { l: "Not in yet", c: "out" };
 }
 
-function Face({ id, name }: { id: number; name: string }) {
+function Face({ id, name }: { id: string; name: string }) {
   return <Link href={`/people/${id}`} className="tm-face" title={name}><Avatar name={name} size="lg" /><small>{name.split(" ")[0]}</small></Link>;
 }

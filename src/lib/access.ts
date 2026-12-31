@@ -1,35 +1,28 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import type { Viewer } from "@/lib/auth/current";
 
-/** Can `v` see another employee's attendance and leave? Self, their direct manager, HR/admin. */
-export async function canViewRecords(v: Viewer, employeeId: number) {
+export async function canViewRecords(v: Viewer, employeeId: string) {
   if (v.id === employeeId || v.isPeopleAdmin) return true;
-  const db = await getDb();
-  const [e] = await db.select({ managerId: t.employees.managerId }).from(t.employees).where(eq(t.employees.id, employeeId));
+  const { employees } = await getCoreState();
+  const e = employees.find((x) => x.id === employeeId);
   return e?.managerId === v.id;
 }
 
-/**
- * Who approves this employee's requests: their manager, unless the manager is the requester
- * themselves (or missing), in which case it goes to the admin queue.
- */
-export async function approverFor(employeeId: number): Promise<{ assigneeId: number | null; assigneeRole: "admin" | null }> {
-  const db = await getDb();
-  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, employeeId));
+export async function approverFor(employeeId: string): Promise<{ assigneeId: string | null; assigneeRole: "admin" | null }> {
+  const { employees } = await getCoreState();
+  const e = employees.find((x) => x.id === employeeId);
   if (e?.managerId && e.managerId !== employeeId) {
-    const [m] = await db.select({ status: t.employees.status }).from(t.employees).where(eq(t.employees.id, e.managerId));
+    const m = employees.find((x) => x.id === e.managerId);
     if (m && m.status !== "exited") return { assigneeId: e.managerId, assigneeRole: null };
   }
   return { assigneeId: null, assigneeRole: "admin" };
 }
 
-/** May `v` approve a request raised by `employeeId`? Never your own. */
-export async function canDecide(v: Viewer, employeeId: number) {
+export async function canDecide(v: Viewer, employeeId: string) {
   if (v.id === employeeId) return false;
   if (v.isPeopleAdmin) return true;
-  const db = await getDb();
-  const [e] = await db.select({ managerId: t.employees.managerId }).from(t.employees).where(eq(t.employees.id, employeeId));
+  const { employees } = await getCoreState();
+  const e = employees.find((x) => x.id === employeeId);
   return e?.managerId === v.id;
 }

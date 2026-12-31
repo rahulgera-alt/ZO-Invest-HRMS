@@ -64,7 +64,7 @@ const ORG_TABS = [
 ];
 
 /** Dark sidebar: icon above label, purple bar on the active item, red badge on Inbox. */
-export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: number; isManager: boolean; isAdmin: boolean; myId: number }) {
+export function SideNav({ inboxCount, isManager, isAdmin, myId }: { inboxCount: number; isManager: boolean; isAdmin: boolean; myId: string }) {
   const path = usePathname();
   const items: Item[] = [
     { href: "/", label: "Home", icon: <I.home />, match: (p) => p === "/" },
@@ -155,7 +155,7 @@ export function SubTabs({ tabs, active }: { tabs: { href: string; label: string 
 }
 
 /** Remember the "View as" person for 12 hours (cleared by "My dashboard" or Exit preview). */
-export function setViewAs(id: number | null) {
+export function setViewAs(id: string | null) {
   document.cookie = id ? `hrms_viewas=${id}; path=/; max-age=43200; samesite=lax` : "hrms_viewas=; path=/; max-age=0; samesite=lax";
 }
 
@@ -167,11 +167,11 @@ export function ExitPreview({ className = "btn-w" }: { className?: string }) {
 }
 
 /** "View as" pill: managers and HR open a report's Me pages (Apps Script #viewAs). */
-export function ViewAs({ choices, myId, current }: { choices: { id: number; name: string }[]; myId: number; current: number | null }) {
+export function ViewAs({ choices, myId, current }: { choices: { id: string; name: string }[]; myId: string; current: string | null }) {
   const path = usePathname();
   const sp = useSearchParams();
   const router = useRouter();
-  const emp = Number(sp.get("emp")) || current || myId;
+  const emp = sp.get("emp") || current || myId;
   // While previewing, keep the pill everywhere so you can always switch back.
   if (choices.length < 2 || !(path === "/" || path.startsWith("/me") || emp !== myId)) return null;
   const previewing = emp !== myId;
@@ -179,7 +179,7 @@ export function ViewAs({ choices, myId, current }: { choices: { id: number; name
     <div className="viewas">
       {previewing ? "Previewing" : "View as"}
       <select aria-label="View as" value={previewing ? emp : ""} onChange={(e) => {
-        const id = Number(e.target.value);
+        const id = e.target.value;
         setViewAs(id && id !== myId ? id : null);
         router.push(path); // same page, now for the chosen person
         router.refresh();
@@ -209,7 +209,7 @@ export function ThemeButton() {
 }
 
 /** Avatar in the top bar; opens My profile / Sign out. */
-export function MeMenu({ name, role, id, preview, signOut }: { name: string; role: string; id: number; preview?: { id: number; name: string } | null; signOut: () => Promise<void> }) {
+export function MeMenu({ name, role, id, preview, signOut }: { name: string; role: string; id: string; preview?: { id: string; name: string } | null; signOut: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { and, eq, isNull } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, getLifecycleState, locMap } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { canSeeJob, isHireAdmin, listJobs } from "@/lib/hire";
 import { inr, JOB_STATUS, VISIBILITY } from "@/lib/hire-rules";
@@ -22,21 +20,25 @@ const PEOPLE = "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 19c0-3.300 2.700-5 6-5s6 1.
 const TICK = "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12.500l2.700 2.700L16 9.500";
 const CAL = "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4";
 
-/** Keka's Jobs: approved requisitions on top, then the jobs with filters, as cards or a list. */
 export default async function Jobs({ searchParams }: { searchParams: Promise<SP> }) {
   const v = await requireViewer();
   const admin = isHireAdmin(v);
   const sp = await searchParams;
   const today = todayIST();
-  const db = await getDb();
-  const req = alias(t.employees, "req");
-  const [all, reqs] = await Promise.all([
-    listJobs(),
-    admin ? db.select({ r: t.requisitions, dept: t.departments.name, loc: t.locations.name, by: req.displayName }).from(t.requisitions)
-      .leftJoin(t.jobs, eq(t.jobs.requisitionId, t.requisitions.id)).leftJoin(t.departments, eq(t.requisitions.departmentId, t.departments.id))
-      .leftJoin(t.locations, eq(t.requisitions.locationId, t.locations.id)).leftJoin(req, eq(t.requisitions.requestedById, req.id))
-      .where(and(eq(t.requisitions.status, "approved"), isNull(t.jobs.id))).orderBy(t.requisitions.dueDate) : Promise.resolve([]),
-  ]);
+  const [all, lc, core] = await Promise.all([listJobs(), getLifecycleState(), getCoreState()]);
+  const em = empMap(core.employees), dm = deptMap(core.departments), lm = locMap(core.locations);
+  const usedReqs = new Set(lc.jobs.map((j) => j.requisitionId).filter((x): x is string => x != null));
+  const reqs = admin
+    ? lc.requisitions
+        .filter((r) => r.status === "approved" && !usedReqs.has(r.id))
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+        .map((r) => ({
+          r,
+          dept: r.departmentId ? dm.get(r.departmentId)?.name ?? null : null,
+          loc: r.locationId ? lm.get(r.locationId)?.name ?? null : null,
+          by: em.get(r.requestedById)?.displayName ?? "—",
+        }))
+    : [];
   const mine = all.filter((j) => canSeeJob(v, j.j));
   const status = sp.status && LABEL[sp.status] ? sp.status : "active";
   const q = (sp.q ?? "").toLowerCase();
@@ -45,7 +47,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<SP>
     && (!sp.dept || String(j.j.departmentId) === sp.dept) && (!sp.loc || String(j.j.locationId) === sp.loc) && (!sp.hm || String(j.j.hiringManagerId) === sp.hm) && (!sp.rec || String(j.j.recruiterId) === sp.rec)
     && (!sp.priority || j.j.priority) && (!sp.overdue || late(j))
     && (!q || `${j.j.title} ${j.j.code} ${j.dept ?? ""}`.toLowerCase().includes(q)));
-  const opt = (pairs: [number | null, string | null][]) => [...new Map(pairs.filter(([id, n]) => id && n).map(([id, n]) => [String(id), n!])).entries()].map(([value, label]) => ({ value, label }));
+  const opt = (pairs: [string | null, string | null][]) => [...new Map(pairs.filter(([id, n]) => id && n).map(([id, n]) => [String(id), n!])).entries()].map(([value, label]) => ({ value, label }));
   const qs = (patch: Partial<Record<keyof SP, string>>) => { const s = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, x]) => x) as [string, string][]).toString(); return `/hire/jobs${s ? `?${s}` : ""}`; };
   const table = sp.view === "list";
   const shownReqs = sp.reqs === "all" ? reqs : reqs.slice(0, 3);

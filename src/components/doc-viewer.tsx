@@ -5,7 +5,7 @@ export const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(2)} MB`
 
 /** Keka-style in-page viewer: dark frame, file name, prev/next, download, the file itself. */
 export function DocViewer({ fileId, name, mime, size, prev, next, pos, back }: {
-  fileId: number; name: string; mime: string; size: number;
+  fileId: string; name: string; mime: string; size: number;
   prev?: string; next?: string; pos?: string; back?: string;
 }) {
   const src = `/api/files/${fileId}`;

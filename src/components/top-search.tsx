@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { initials } from "@/lib/initials";
 
-type Person = { id: number; name: string; code: string; title: string | null; dept: string | null; email: string | null; loc: string | null; phone: string | null };
+type Person = { id: string; name: string; code: string; title: string | null; dept: string | null; email: string | null; loc: string | null; phone: string | null };
 type Action = { label: string; href: string; keys: string };
 type Hit = { kind: "person"; p: Person } | { kind: "action"; a: Action };
 

@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { inArray } from "drizzle-orm";
-import { t } from "@/db";
 import { listExits, tasksFor } from "@/lib/exits";
 import { EXIT_STATUS } from "@/lib/exit-rules";
 import { todayIST } from "@/lib/dates";
@@ -19,7 +17,7 @@ export default async function ExitProcess({ searchParams }: { searchParams: Prom
   await exitAdmin();
   const sp = await searchParams;
   const st = STAGES.find(([k]) => k === sp.st)?.[0] ?? "under_review";
-  const [all, opts] = await Promise.all([listExits(inArray(t.exits.status, ["under_review", "in_progress", "exited"])), filterOptions()]);
+  const [all, opts] = await Promise.all([listExits((x) => ["under_review", "in_progress", "exited"].includes(x.status)), filterOptions()]);
   const q = (sp.q ?? "").toLowerCase();
   const pass = (x: (typeof all)[number]) => (!sp.dept || String(x.deptId) === sp.dept) && (!sp.loc || String(x.locId) === sp.loc) && (!sp.type || x.x.type === sp.type) && (!q || `${x.name} ${x.code}`.toLowerCase().includes(q));
   const rows = all.filter((x) => x.x.status === st && pass(x));

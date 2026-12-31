@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { inr } from "@/lib/hire-rules";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { t } from "@/db";
-import { getDb } from "@/db";
+import { getCoreState, getLifecycleState } from "@/lib/api-store";
+import { inr, BGV_LABEL } from "@/lib/hire-rules";
 import { getOnboardingSettings, listCandidates } from "@/lib/onboarding";
 import { activityFor } from "@/lib/notify";
 import { STAGE } from "@/lib/onboarding-rules";
@@ -11,7 +9,6 @@ import { fD } from "@/lib/fmt";
 import { Avatar, EMPLOYMENT_TYPES } from "@/components/ui";
 import { CandidateActions, CandidateButton, DocVerify, OfferButton } from "@/components/onboarding/onb-ui";
 import { BgvButton } from "@/components/hire/hire-ui";
-import { BGV_LABEL } from "@/lib/hire-rules";
 import { onbLookups } from "../../lk";
 
 export const metadata = { title: "Candidate" };
@@ -19,15 +16,14 @@ const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", d
 const STEPS = [["preboarding", "Preboarding"], ["offer_released", "Offer released"], ["offer_accepted", "Offer accepted"], ["hired", "Hired"]] as const;
 
 export default async function CandidatePage({ params }: { params: Promise<{ id: string }> }) {
-  const id = Number((await params).id);
+  const id = (await params).id.trim();
   const all = await listCandidates();
   const row = all.find((r) => r.c.id === id);
   if (!row) notFound();
   const { c, dept, loc, manager } = row;
-  const [lk, s, log] = await Promise.all([onbLookups(), getOnboardingSettings(), activityFor([`candidate:${c.id}`])]);
-  const db = await getDb();
-  const [emp] = c.employeeId ? await db.select({ code: t.employees.code }).from(t.employees).where(eq(t.employees.id, c.employeeId)) : [];
-  const [job] = c.jobId ? await db.select({ code: t.jobs.code, title: t.jobs.title }).from(t.jobs).where(eq(t.jobs.id, c.jobId)) : [];
+  const [lk, s, log, core, lc] = await Promise.all([onbLookups(), getOnboardingSettings(), activityFor([`candidate:${c.id}`]), getCoreState(), getLifecycleState()]);
+  const emp = c.employeeId ? core.employees.find((e) => e.id === c.employeeId) : undefined;
+  const job = c.jobId ? lc.jobs.find((j) => j.id === c.jobId) : undefined;
   const name = `${c.firstName} ${c.lastName}`.trim();
   const [l, cls] = STAGE[c.stage];
   const at = STEPS.findIndex(([k]) => k === c.stage);

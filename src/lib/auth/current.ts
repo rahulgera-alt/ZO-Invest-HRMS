@@ -1,47 +1,34 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { eq, and, ne, count } from "drizzle-orm";
-import { getDb, t } from "@/db";
-import { readSession } from "./session";
+import { backendData, BackendError } from "@/lib/backend";
+import { getCoreState } from "@/lib/api-store";
+import { readSessionToken } from "./session";
 
 export type Viewer = {
-  id: number;
+  id: string;
   code: string;
   name: string;
   email: string | null;
   role: "employee" | "hr" | "admin";
   isManager: boolean;
-  /** HR and admins manage people data. */
   isPeopleAdmin: boolean;
   via: "password" | "dev";
 };
 
 /**
- * The Data Access Layer entry point: every page and action asks this who is signed in.
- * Role and status are re-read from the database on each request, so a role change or an
- * exit takes effect immediately, whatever the session cookie says.
+ * Validates the backend JWT cookie directly against the Express + MongoDB backend on every request,
+ * so role changes or exits take effect immediately.
  */
 export const getViewer = cache(async (): Promise<Viewer | null> => {
-  const s = await readSession();
-  if (!s) return null;
-  const db = await getDb();
-  const [e] = await db.select().from(t.employees).where(eq(t.employees.id, s.eid));
-  if (!e || e.status === "exited") return null;
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(t.employees)
-    .where(and(eq(t.employees.managerId, e.id), ne(t.employees.status, "exited")));
-  return {
-    id: e.id,
-    code: e.code,
-    name: e.displayName,
-    email: e.email,
-    role: e.role,
-    isManager: Number(n) > 0,
-    isPeopleAdmin: e.role === "admin" || e.role === "hr",
-    via: s.via,
-  };
+  const token = await readSessionToken();
+  if (!token) return null;
+  try {
+    return await backendData<Viewer>("/api/hrms/auth/viewer", { tokenOverride: token });
+  } catch (err) {
+    if (err instanceof BackendError && (err.status === 401 || err.status === 403)) return null;
+    throw err;
+  }
 });
 
 export async function requireViewer(): Promise<Viewer> {
@@ -50,12 +37,11 @@ export async function requireViewer(): Promise<Viewer> {
   return v;
 }
 
-/** What another employee would see in the menus (used by "View as" previews). */
-export async function accessOf(employeeId: number) {
-  const db = await getDb();
-  const [e] = await db.select({ role: t.employees.role }).from(t.employees).where(eq(t.employees.id, employeeId));
-  const [{ n }] = await db.select({ n: count() }).from(t.employees).where(and(eq(t.employees.managerId, employeeId), ne(t.employees.status, "exited")));
-  return { isManager: Number(n) > 0, isPeopleAdmin: e?.role === "admin" || e?.role === "hr" };
+export async function accessOf(employeeId: string) {
+  const core = await getCoreState();
+  const e = core.employees.find((x) => x.id === employeeId);
+  const n = core.employees.filter((x) => x.managerId === employeeId && x.status !== "exited").length;
+  return { isManager: n > 0, isPeopleAdmin: e?.role === "admin" || e?.role === "hr" };
 }
 
 export async function requirePeopleAdmin(): Promise<Viewer> {

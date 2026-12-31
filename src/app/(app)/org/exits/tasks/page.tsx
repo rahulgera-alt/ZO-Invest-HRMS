@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { inArray } from "drizzle-orm";
-import { t } from "@/db";
 import { listExits, tasksFor } from "@/lib/exits";
 import { OWNER, TASK_STATUS } from "@/lib/exit-rules";
 import { todayIST } from "@/lib/dates";
@@ -15,7 +13,7 @@ export const metadata = { title: "Exits · Task tracking" };
 export default async function TaskTracking({ searchParams }: { searchParams: Promise<{ status?: string; owner?: string; overdue?: string; who?: string }> }) {
   await exitAdmin();
   const sp = await searchParams;
-  const exits = await listExits(inArray(t.exits.status, ["in_progress", "exited"]));
+  const exits = await listExits((x) => x.status === "in_progress" || x.status === "exited");
   const byId = new Map(exits.map((x) => [x.x.id, x]));
   const today = todayIST();
   const all = await tasksFor(exits.map((x) => x.x.id));

@@ -9,13 +9,13 @@ export default async function TreePage() {
   const v = await requireViewer();
   const people = await listPeople(v);
   const ids = new Set(people.map((p) => p.id));
-  const kids = new Map<number | null, PersonCard[]>();
+  const kids = new Map<string | null, PersonCard[]>();
   for (const p of people) {
     const parent = p.managerId && ids.has(p.managerId) ? p.managerId : null;
     kids.set(parent, [...(kids.get(parent) ?? []), p]);
   }
 
-  const Branch = ({ parent, depth }: { parent: number | null; depth: number }) => {
+  const Branch = ({ parent, depth }: { parent: string | null; depth: number }) => {
     const list = kids.get(parent);
     if (!list?.length || depth > 20) return null;
     return (

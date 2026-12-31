@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { inArray } from "drizzle-orm";
-import { t } from "@/db";
 import { listExits } from "@/lib/exits";
 import { EXIT_STATUS } from "@/lib/exit-rules";
 import { fD } from "@/lib/fmt";
@@ -11,8 +9,8 @@ export const metadata = { title: "Exits · Reverted" };
 
 export default async function Reverted() {
   await exitAdmin();
-  const rows = await listExits(inArray(t.exits.status, ["retained", "withdrawn"]));
-  const ist = (d: Date | null) => d ? d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : null;
+  const rows = await listExits((x) => x.status === "retained" || x.status === "withdrawn");
+  const ist = (d: Date | null) => (d ? d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : null);
   return (
     <>
       <div className="ta-head"><h2>Reverted exits</h2><span className="muted">Resignations withdrawn by the employee, or not accepted and the employee retained.</span></div>

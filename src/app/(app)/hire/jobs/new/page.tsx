@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
+import type * as T from "@/lib/types";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { getHireSettings, hireLookups } from "@/lib/hire";
 import { inr } from "@/lib/hire-rules";
@@ -12,11 +12,10 @@ export const metadata = { title: "Hire · Create job" };
 export default async function NewJob({ searchParams }: { searchParams: Promise<{ req?: string }> }) {
   await requirePeopleAdmin();
   const sp = await searchParams;
-  const [s, lk] = await Promise.all([getHireSettings(), hireLookups()]);
-  let r: t.Requisition | null = null;
+  const [s, lk, lc] = await Promise.all([getHireSettings(), hireLookups(), getLifecycleState()]);
+  let r: T.Requisition | null = null;
   if (sp.req) {
-    const db = await getDb();
-    [r] = await db.select().from(t.requisitions).where(eq(t.requisitions.id, Number(sp.req)));
+    r = lc.requisitions.find((x) => x.id === sp.req) ?? null;
     if (!r || r.status !== "approved") redirect("/hire/jobs");
   }
   return (

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { notFound } from "next/navigation";
+import { empMap, getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { kindLabel } from "@/lib/inbox";
 import { activityLog, exitForRef, exitTaskOf, GROUPS, inboxEntries, onbTaskOf, templates, type Entry, type Group } from "@/lib/inbox-view";
@@ -33,7 +33,6 @@ const ago = (d: Date) => {
   return s < 3600 ? `${Math.max(1, Math.round(s / 60))}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)}d ago` : d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" });
 };
 
-/** Keka Inbox: Take Action (grouped tasks → list → detail with activity log), Notifications, Archive. */
 export default async function InboxPage({ searchParams, only, base = "/inbox" }: { searchParams: Promise<SP>; only?: "time"; base?: string }) {
   const me = await requireViewer();
   const pv = await previewViewer(me);
@@ -127,9 +126,10 @@ export default async function InboxPage({ searchParams, only, base = "/inbox" }:
   );
 }
 
-async function Detail({ e, me, ro, back, vId, vName }: { e: Entry; me: Awaited<ReturnType<typeof requireViewer>>; ro: boolean; back: string; vId: number; vName: string }) {
-  const db = await getDb();
-  const ref = /^(leave|attreq|exit):(\d+)$/.exec(e.ref ?? "");
+async function Detail({ e, me, ro, back, vId, vName }: { e: Entry; me: Awaited<ReturnType<typeof requireViewer>>; ro: boolean; back: string; vId: string; vName: string }) {
+  const [tl, core] = await Promise.all([getTimeLeaveState(), getCoreState()]);
+  void empMap(core.employees);
+  const ref = /^(leave|attreq|exit):([^:]+)$/.exec(e.ref ?? "");
   const log = e.missing ? [] : await activityLog(e, !!e.ref?.startsWith("exit:") && e.item?.subjectId === vId);
   let head: React.ReactNode = null, body: React.ReactNode = null, acts: React.ReactNode = null;
 
@@ -148,23 +148,24 @@ async function Detail({ e, me, ro, back, vId, vName }: { e: Entry; me: Awaited<R
       </ApplyLeaveProvider>
     );
   } else if (ref?.[1] === "leave") {
-    const [L] = await db.select({ r: t.leaveRequests, type: t.leaveTypes.name }).from(t.leaveRequests).innerJoin(t.leaveTypes, eq(t.leaveTypes.id, t.leaveRequests.leaveTypeId)).where(eq(t.leaveRequests.id, Number(ref[2])));
-    if (L) {
-      const el = (await leaveBalances(L.r.employeeId)).find((b) => b.type.id === L.r.leaveTypeId);
-      head = <><h3>{e.who}</h3><p>{L.type} request</p></>;
+    const r = tl.leaveRequests.find((x) => x.id === ref[2]);
+    const typeName = r ? tl.leaveTypes.find((lt) => lt.id === r.leaveTypeId)?.name ?? "Leave" : "Leave";
+    if (r) {
+      const el = (await leaveBalances(r.employeeId)).find((b) => b.type.id === r.leaveTypeId);
+      head = <><h3>{e.who}</h3><p>{typeName} request</p></>;
       body = (
         <dl className="dl">
-          <dt>Dates</dt><dd>{L.r.fromDate === L.r.toDate ? `${fDlong(L.r.fromDate)}${Number(L.r.days) === 0.5 ? ` (${L.r.fromSession})` : ""}` : `${fD(L.r.fromDate)}${L.r.fromSession === "Second Half" ? " (2nd half)" : ""} → ${fD(L.r.toDate)}${L.r.toSession === "First Half" ? " (1st half)" : ""}`}</dd>
-          <dt>Days</dt><dd>{plural(Number(L.r.days), "day")}</dd>
+          <dt>Dates</dt><dd>{r.fromDate === r.toDate ? `${fDlong(r.fromDate)}${Number(r.days) === 0.5 ? ` (${r.fromSession})` : ""}` : `${fD(r.fromDate)}${r.fromSession === "Second Half" ? " (2nd half)" : ""} → ${fD(r.toDate)}${r.toSession === "First Half" ? " (1st half)" : ""}`}</dd>
+          <dt>Days</dt><dd>{plural(Number(r.days), "day")}</dd>
           {el ? <><dt>{el.type.code} balance</dt><dd className={el.available < 0 ? "neg" : ""}>{n2(el.available)} {el.available < 0 ? "· lower than the requested days" : ""}</dd></> : null}
-          <dt>Status</dt><dd><span className={`pill ${L.r.status === "approved" ? "Approved" : L.r.status === "pending" ? "Pending" : L.r.status === "rejected" ? "Rejected" : "Cancelled"}`}>{L.r.status}</span></dd>
-          {L.r.note ? <><dt>Reason</dt><dd>“{L.r.note}”</dd></> : null}
+          <dt>Status</dt><dd><span className={`pill ${r.status === "approved" ? "Approved" : r.status === "pending" ? "Pending" : r.status === "rejected" ? "Rejected" : "Cancelled"}`}>{r.status}</span></dd>
+          {r.note ? <><dt>Reason</dt><dd>“{r.note}”</dd></> : null}
         </dl>
       );
-      acts = !ro && L.r.status === "pending" ? <DecideButtons kind="leave" id={L.r.id} who={e.who} what="leave" summary={`${L.type} · ${fD(L.r.fromDate)}${L.r.toDate !== L.r.fromDate ? ` – ${fD(L.r.toDate)}` : ""} (${plural(Number(L.r.days), "day")})`} /> : null;
+      acts = !ro && r.status === "pending" ? <DecideButtons kind="leave" id={r.id} who={e.who} what="leave" summary={`${typeName} · ${fD(r.fromDate)}${r.toDate !== r.fromDate ? ` – ${fD(r.toDate)}` : ""} (${plural(Number(r.days), "day")})`} /> : null;
     }
   } else if (ref?.[1] === "attreq") {
-    const [A] = await db.select().from(t.attendanceRequests).where(eq(t.attendanceRequests.id, Number(ref[2])));
+    const A = tl.attendanceRequests.find((x) => x.id === ref[2]);
     if (A) {
       head = <><h3>{e.who}</h3><p>{REQUEST_KIND_NAME[A.kind]} request</p></>;
       body = (

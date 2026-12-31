@@ -21,8 +21,8 @@ export async function GET(req: NextRequest) {
   if (!v?.isPeopleAdmin) return new Response("Forbidden", { status: 403 });
   const sp = req.nextUrl.searchParams;
   const people = (await listPeople(v, {
-    q: sp.get("q") || undefined, departmentId: Number(sp.get("dept")) || undefined,
-    locationId: Number(sp.get("loc")) || undefined, status: sp.get("status") || undefined,
+    q: sp.get("q") || undefined, departmentId: sp.get("dept") || undefined,
+    locationId: sp.get("loc") || undefined, status: sp.get("status") || undefined,
   })) as PersonFull[];
   const csv = [COLS.map(([, h]) => h).join(","), ...people.map((p) => COLS.map(([k]) => cell(p[k])).join(","))].join("\r\n");
   await audit({ actorId: v.id, actorLabel: v.name }, "EXPORT", "employee", null, `Exported ${people.length} employees to CSV`);

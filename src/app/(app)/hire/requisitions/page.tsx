@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { hireLookups, isHireAdmin } from "@/lib/hire";
 import { inr, REQ_STATUS } from "@/lib/hire-rules";
@@ -18,15 +16,22 @@ export default async function Requisitions({ searchParams }: { searchParams: Pro
   if (!admin && !v.isManager) redirect("/hire/refer");
   const sp = await searchParams;
   const st = TABS.find(([k]) => k === sp.st)?.[0] ?? (admin ? "pending" : "all");
-  const db = await getDb();
-  const by = alias(t.employees, "by");
-  const hm = alias(t.employees, "hm");
-  const [rows, lk] = await Promise.all([
-    db.select({ r: t.requisitions, dept: t.departments.name, by: by.displayName, hm: hm.displayName, jobId: t.jobs.id, jobCode: t.jobs.code }).from(t.requisitions)
-      .leftJoin(t.departments, eq(t.requisitions.departmentId, t.departments.id)).leftJoin(by, eq(t.requisitions.requestedById, by.id))
-      .leftJoin(hm, eq(t.requisitions.hiringManagerId, hm.id)).leftJoin(t.jobs, eq(t.jobs.requisitionId, t.requisitions.id)).orderBy(desc(t.requisitions.createdAt)),
-    hireLookups(),
-  ]);
+  const [lc, core, lk] = await Promise.all([getLifecycleState(), getCoreState(), hireLookups()]);
+  const em = empMap(core.employees), dm = deptMap(core.departments);
+  const jobByReq = new Map(lc.jobs.filter((j) => j.requisitionId != null).map((j) => [j.requisitionId!, j]));
+  const rows = [...lc.requisitions]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map((r) => {
+      const job = jobByReq.get(r.id);
+      return {
+        r,
+        dept: r.departmentId ? dm.get(r.departmentId)?.name ?? null : null,
+        by: em.get(r.requestedById)?.displayName ?? "—",
+        hm: r.hiringManagerId ? em.get(r.hiringManagerId)?.displayName ?? null : null,
+        jobId: job?.id ?? null,
+        jobCode: job?.code ?? null,
+      };
+    });
   const mine = rows.filter(({ r }) => admin || r.requestedById === v.id || r.hiringManagerId === v.id);
   const list = mine.filter(({ r }) => st === "all" || r.status === st);
   return (

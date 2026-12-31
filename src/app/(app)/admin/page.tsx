@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { and, asc, desc, eq, ilike, ne, sql, type SQL } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getAuditState, getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { headcount } from "@/lib/people";
 import { leaveBalances } from "@/lib/leave";
@@ -20,37 +19,34 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   await requirePeopleAdmin();
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const db = await getDb();
   const today = todayIST();
 
-  const where: SQL[] = [];
-  if (sp.q) where.push(ilike(t.auditLog.summary, `%${sp.q}%`));
-  if (sp.action) where.push(eq(t.auditLog.action, sp.action));
-  const cond = where.length ? and(...where) : undefined;
-
-  const [hc, depts, locs, log, [{ total }], actions, gaps, people, [{ pend }]] = await Promise.all([
-    headcount(),
-    db.select({ id: t.departments.id, name: t.departments.name, n: sql<number>`count(${t.employees.id}) filter (where ${t.employees.status} <> 'exited')::int` })
-      .from(t.departments).leftJoin(t.employees, eq(t.employees.departmentId, t.departments.id)).groupBy(t.departments.id).orderBy(t.departments.name),
-    db.select({ id: t.locations.id, name: t.locations.name, n: sql<number>`count(${t.employees.id}) filter (where ${t.employees.status} <> 'exited')::int` })
-      .from(t.locations).leftJoin(t.employees, eq(t.employees.locationId, t.locations.id)).groupBy(t.locations.id).orderBy(t.locations.name),
-    db.select().from(t.auditLog).where(cond).orderBy(desc(t.auditLog.at)).limit(PAGE).offset((page - 1) * PAGE),
-    db.select({ total: sql<number>`count(*)::int` }).from(t.auditLog).where(cond),
-    db.selectDistinct({ action: t.auditLog.action }).from(t.auditLog).orderBy(t.auditLog.action),
-    db.select({
-      email: sql<number>`count(*) filter (where ${t.employees.email} is null)::int`,
-      title: sql<number>`count(*) filter (where ${t.employees.designation} is null)::int`,
-      dob: sql<number>`count(*) filter (where ${t.employees.dateOfBirth} is null)::int`,
-    }).from(t.employees).where(ne(t.employees.status, "exited")),
-    db.select({ id: t.employees.id, name: t.employees.displayName, email: t.employees.email, doj: t.employees.dateOfJoining }).from(t.employees)
-      .where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName)).limit(200),
-    db.select({ pend: sql<number>`count(*)::int` }).from(t.leaveRequests).where(eq(t.leaveRequests.status, "pending")),
-  ]);
-  const g = gaps[0];
-  const pages = Math.max(1, Math.ceil(Number(total) / PAGE));
+  const [hc, core, tl, allLog] = await Promise.all([headcount(), getCoreState(), getTimeLeaveState(), getAuditState()]);
+  const active = core.employees.filter((e) => e.status !== "exited");
+  const depts = [...core.departments]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((d) => ({ id: d.id, name: d.name, n: active.filter((e) => e.departmentId === d.id).length }));
+  const locs = [...core.locations]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((l) => ({ id: l.id, name: l.name, n: active.filter((e) => e.locationId === l.id).length }));
+  const qLower = (sp.q ?? "").toLowerCase();
+  const filteredLog = allLog.filter((a) => (!qLower || a.summary.toLowerCase().includes(qLower)) && (!sp.action || a.action === sp.action));
+  const total = filteredLog.length;
+  const log = filteredLog.slice((page - 1) * PAGE, page * PAGE);
+  const actions = [...new Set(allLog.map((a) => a.action))].sort();
+  const g = {
+    email: active.filter((e) => !e.email).length,
+    title: active.filter((e) => !e.designation).length,
+    dob: active.filter((e) => !e.dateOfBirth).length,
+  };
+  const people = [...active]
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .slice(0, 200)
+    .map((e) => ({ id: e.id, name: e.displayName, email: e.email, doj: e.dateOfJoining }));
+  const pend = tl.leaveRequests.filter((r) => r.status === "pending").length;
+  const pages = Math.max(1, Math.ceil(total / PAGE));
   const qs = (p: number) => `/admin?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.action ? { action: sp.action } : {}), page: String(p) })}`;
 
-  // Team overview (Apps Script drawAdmin): balances + month-to-date attendance
   const team = await Promise.all(people.map(async (p) => {
     const [bal, days] = await Promise.all([leaveBalances(p.id), buildDays(p.id, p.doj && p.doj > monthStart(today.slice(0, 7)) ? p.doj : monthStart(today.slice(0, 7)), today)]);
     const el = bal.find((b) => b.type.accrual === "monthly_upfront");
@@ -69,7 +65,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <Link className="card kpi" href="/inbox" style={{ color: "inherit", textDecoration: "none" }}><span>Pending requests</span><b>{pend}</b><small>Click to review</small></Link>
         <div className="card kpi"><span>EL available (team)</span><b className={totalAvail < 0 ? "neg" : ""}>{n2(totalAvail)}</b><small>{negs ? `${negs} with no balance` : "Everyone has balance"}</small></div>
         <div className="card kpi"><span>Late arrivals · MTD</span><b>{lateTot}</b><small>First IN after shift start</small></div>
-        <div className="card kpi" data-tip="Employees without a work email can't sign in"><span>Profile gaps</span><b className={g.email ? "neg" : ""}>{Number(g.email) + Number(g.title) + Number(g.dob)}</b><small>{g.email} email · {g.title} title · {g.dob} birthday</small></div>
+        <div className="card kpi" data-tip="Employees without a work email can't sign in"><span>Profile gaps</span><b className={g.email ? "neg" : ""}>{g.email + g.title + g.dob}</b><small>{g.email} email · {g.title} title · {g.dob} birthday</small></div>
       </div>
 
       <div className="sec-title">Team <small>Click a name to open that member&apos;s attendance</small>
@@ -112,7 +108,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <form className="toolbar">
           <div className="chips">
             <Link href="/admin" className={!sp.action ? "on" : ""}>All</Link>
-            {actions.slice(0, 8).map((a) => <Link key={a.action} href={`/admin?action=${encodeURIComponent(a.action)}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`} className={sp.action === a.action ? "on" : ""}>{a.action.replace(/_/g, " ").toLowerCase()}</Link>)}
+            {actions.slice(0, 8).map((action) => <Link key={action} href={`/admin?action=${encodeURIComponent(action)}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`} className={sp.action === action ? "on" : ""}>{action.replace(/_/g, " ").toLowerCase()}</Link>)}
           </div>
           {sp.action ? <input type="hidden" name="action" value={sp.action} /> : null}
           <input className="inp" name="q" defaultValue={sp.q} placeholder="Search summaries" aria-label="Search audit log" style={{ marginLeft: "auto", width: 240 }} />

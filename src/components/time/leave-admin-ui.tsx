@@ -12,7 +12,7 @@ import { Pencil } from "./policy-ui";
 
 /* ───────── Leave Types ───────── */
 
-export type TypeRow = { id: number | null; name: string; code: string; kind: LeaveKind; policy: string; active: boolean; plans: string[] };
+export type TypeRow = { id: string | null; name: string; code: string; kind: LeaveKind; policy: string; active: boolean; plans: string[] };
 const Eye = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
 
 function TypeForm({ row, onClose }: { row: TypeRow; onClose: () => void }) {
@@ -81,17 +81,17 @@ export function LeaveTypesTable({ rows }: { rows: TypeRow[] }) {
 
 /* ───────── Leave Balances ───────── */
 
-export type BalCell = { typeId: number; available: number | null; tip: string };
-export type BalRow = { id: number; name: string; code: string; dept: string; plan: string; cells: BalCell[] };
+export type BalCell = { typeId: string; available: number | null; tip: string };
+export type BalRow = { id: string; name: string; code: string; dept: string; plan: string; cells: BalCell[] };
 
-export function BalancesTable({ rows, types }: { rows: BalRow[]; types: { id: number; name: string }[] }) {
+export function BalancesTable({ rows, types }: { rows: BalRow[]; types: { id: string; name: string }[] }) {
   const [who, setWho] = useState<BalRow | null>(null);
-  const [type, setType] = useState(0);
+  const [type, setType] = useState("");
   const [sign, setSign] = useState<1 | -1>(1);
   const [days, setDays] = useState("");
   const [reason, setReason] = useState("");
   const [busy, start] = useTransition();
-  const open = (r: BalRow) => { setWho(r); setType(r.cells.find((c) => c.available != null)?.typeId ?? 0); setSign(1); setDays(""); setReason(""); };
+  const open = (r: BalRow) => { setWho(r); setType(r.cells.find((c) => c.available != null)?.typeId ?? ""); setSign(1); setDays(""); setReason(""); };
   const cur = who?.cells.find((c) => c.typeId === type)?.available;
   const save = () => start(async () => {
     const fd = new FormData();
@@ -117,7 +117,7 @@ export function BalancesTable({ rows, types }: { rows: BalRow[]; types: { id: nu
       <Modal open={!!who} onClose={() => setWho(null)} title="Adjust leave balance" sub={who?.name}>
         <div className="modal-b regf">
           <div className="row2">
-            <div><label htmlFor="lb-t">Leave type</label><select id="lb-t" className="inp" value={type} onChange={(e) => setType(Number(e.target.value))}>{who?.cells.filter((c) => c.available != null).map((c) => <option key={c.typeId} value={c.typeId}>{types.find((x) => x.id === c.typeId)?.name}</option>)}</select></div>
+            <div><label htmlFor="lb-t">Leave type</label><select id="lb-t" className="inp" value={type} onChange={(e) => setType(e.target.value)}>{who?.cells.filter((c) => c.available != null).map((c) => <option key={c.typeId} value={c.typeId}>{types.find((x) => x.id === c.typeId)?.name}</option>)}</select></div>
             <div><label htmlFor="lb-s">Change</label><select id="lb-s" className="inp" value={sign} onChange={(e) => setSign(Number(e.target.value) as 1 | -1)}><option value={1}>Add days</option><option value={-1}>Deduct days</option></select></div>
           </div>
           <div><label htmlFor="lb-d">Days <span className="req">*</span></label><input id="lb-d" className="inp" type="number" min={0} max={60} step={0.5} value={days} onChange={(e) => setDays(e.target.value)} /></div>

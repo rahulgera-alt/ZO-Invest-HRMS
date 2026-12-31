@@ -6,7 +6,7 @@ import { useFormAction } from "./use-form";
 const RULE = "At least 8 characters, with a letter and a number.";
 
 /** HR/admin: set or reset someone's sign-in password (also clears a lockout). */
-export function SetPasswordForm({ id, hasPassword, email }: { id: number; hasPassword: boolean; email: string | null }) {
+export function SetPasswordForm({ id, hasPassword, email }: { id: string; hasPassword: boolean; email: string | null }) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, onSubmit, pending] = useFormAction<PwState>(async (prev, fd) => {
     const r = await setPasswordFor(prev, fd);

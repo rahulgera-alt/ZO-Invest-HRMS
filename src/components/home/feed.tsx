@@ -33,11 +33,11 @@ export function FeedTabs({ scope, deptLabel }: { scope: "org" | "dept"; deptLabe
 }
 
 /* ───────── Post / Poll / Praise composer ───────── */
-export function Composer({ scope, colleagues, me }: { scope: "org" | "dept"; colleagues: { id: number; name: string }[]; me: string }) {
+export function Composer({ scope, colleagues, me }: { scope: "org" | "dept"; colleagues: { id: string; name: string }[]; me: string }) {
   const [tab, setTab] = useState<"post" | "poll" | "praise">("post");
   const [n, setN] = useState(0);
   const [opts, setOpts] = useState(2);
-  const [to, setTo] = useState<number[]>([]);
+  const [to, setTo] = useState<string[]>([]);
   const [badge, setBadge] = useState<string>(BADGES[0].key);
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useFormAction<FState>(async (prev, fd) => {
@@ -59,7 +59,7 @@ export function Composer({ scope, colleagues, me }: { scope: "org" | "dept"; col
         {tab === "praise" ? (
           <div className="praise-to">
             {to.map((id) => <span key={id} className="chipx">{colleagues.find((c) => c.id === id)?.name}<button type="button" aria-label="Remove" onClick={() => setTo(to.filter((x) => x !== id))}>×</button><input type="hidden" name="to" value={id} /></span>)}
-            <select className="inp" aria-label="Who do you want to praise?" value="" onChange={(e) => { const id = Number(e.target.value); if (id && !to.includes(id)) setTo([...to, id]); }}>
+            <select className="inp" aria-label="Who do you want to praise?" value="" onChange={(e) => { const id = e.target.value; if (id && !to.includes(id)) setTo([...to, id]); }}>
               <option value="">{to.length ? "+ Add someone" : "Who do you want to praise?"}</option>
               {colleagues.filter((c) => !to.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -98,7 +98,7 @@ export function Composer({ scope, colleagues, me }: { scope: "org" | "dept"; col
 }
 
 /* ───────── Announcements ───────── */
-export function Announcements({ items, canAdd, today }: { items: { id: number; title: string; body: string; until: string; by: string }[]; canAdd: boolean; today: string }) {
+export function Announcements({ items, canAdd, today }: { items: { id: string; title: string; body: string; until: string; by: string }[]; canAdd: boolean; today: string }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useFormAction<FState>(async (prev, fd) => {
     const r = await createPost(prev, fd);
@@ -136,7 +136,7 @@ export function Announcements({ items, canAdd, today }: { items: { id: number; t
 }
 
 /* ───────── Birthdays / Work anniversaries / New joinees ───────── */
-type Cel = { id: number; name: string; days: number; date: string; years?: number };
+type Cel = { id: string; name: string; days: number; date: string; years?: number };
 export function Celebrations({ birthdays, anniversaries, joiners }: { birthdays: Cel[]; anniversaries: Cel[]; joiners: Cel[] }) {
   const [tab, setTab] = useState<"b" | "a" | "j">("b");
   const [open, setOpen] = useState(true);

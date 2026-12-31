@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getTimeLeaveState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { pendingYearEnd, planMembers, yearEnd } from "@/lib/leave-year-end";
 import { todayIST } from "@/lib/dates";
@@ -9,13 +8,12 @@ import { AddLeavePlan, AssignPeople, LeavePlanTools, PlanTypes, YearEndReview } 
 
 export const metadata = { title: "Leave Plans" };
 
-/** Keka "Leave Plans": groups of leave types with quotas, assigned to employees. */
 export default async function LeavePlans({ searchParams }: { searchParams: Promise<{ p?: string; tab?: string; y?: string }> }) {
   await requirePeopleAdmin();
   const sp = await searchParams;
-  const db = await getDb();
-  const [{ plans, people }, pending, types] = await Promise.all([planMembers(), pendingYearEnd(), db.select().from(t.leaveTypes).where(eq(t.leaveTypes.active, 1)).orderBy(asc(t.leaveTypes.sort))]);
-  const cur = plans.find((p) => p.id === Number(sp.p)) ?? plans.find((p) => p.isDefault) ?? plans[0];
+  const [{ plans, people }, pending, tl] = await Promise.all([planMembers(), pendingYearEnd(), getTimeLeaveState()]);
+  const types = tl.leaveTypes.filter((x) => x.active).sort((a, b) => a.sort - b.sort);
+  const cur = plans.find((p) => p.id === sp.p) ?? plans.find((p) => p.isDefault) ?? plans[0];
   const tab = sp.tab === "employees" || sp.tab === "year-end" ? sp.tab : "configuration";
   const members = cur ? people.filter((e) => e.planId === cur.id) : [];
   const thisYear = Number(todayIST().slice(0, 4));

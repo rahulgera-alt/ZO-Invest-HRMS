@@ -1,5 +1,4 @@
-import { asc } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
 import { OWNER } from "@/lib/exit-rules";
 import { TemplateTools } from "@/components/exits/exit-ui";
 import { exitAdmin } from "../shared";
@@ -8,8 +7,8 @@ export const metadata = { title: "Exits · Task templates" };
 
 export default async function Templates() {
   await exitAdmin();
-  const db = await getDb();
-  const rows = await db.select().from(t.exitTaskTemplates).orderBy(asc(t.exitTaskTemplates.sort), asc(t.exitTaskTemplates.id));
+  const { exitTaskTemplates } = await getLifecycleState();
+  const rows = [...exitTaskTemplates].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
   return (
     <>
       <div className="ta-head"><h2>Exit task templates</h2><div className="ta-head-r"><TemplateTools /></div></div>

@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { and, eq, gte, inArray, or } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, locMap } from "@/lib/api-store";
 import { onboardingTasksFor } from "@/lib/onboarding";
 import { addDays, todayIST } from "@/lib/dates";
 import { fD } from "@/lib/fmt";
@@ -11,21 +9,26 @@ import { filterOptions } from "../../exits/shared";
 
 export const metadata = { title: "Onboarding · New joiners" };
 
-/** Keka New Joiners: grouped by joining date (Pending = joined, tasks still open), with task progress. */
 export default async function Joiners({ searchParams }: { searchParams: Promise<{ dept?: string; loc?: string; q?: string }> }) {
   const sp = await searchParams;
-  const db = await getDb();
   const today = todayIST();
-  const mgr = alias(t.employees, "mgr");
-  const rows = await db.select({ e: t.employees, dept: t.departments.name, loc: t.locations.name, manager: mgr.displayName }).from(t.employees)
-    .leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id)).leftJoin(t.locations, eq(t.employees.locationId, t.locations.id)).leftJoin(mgr, eq(t.employees.managerId, mgr.id))
-    .where(and(inArray(t.employees.status, ["onboarding", "probation", "active"]), or(eq(t.employees.status, "onboarding"), gte(t.employees.dateOfJoining, addDays(today, -45)))));
-  const [tasks, opts] = await Promise.all([onboardingTasksFor(rows.map((r) => r.e.id)), filterOptions()]);
+  const cutoff = addDays(today, -45);
+  const [core, opts] = await Promise.all([getCoreState(), filterOptions()]);
+  const em = empMap(core.employees), dm = deptMap(core.departments), lm = locMap(core.locations);
+  const rows = core.employees
+    .filter((e) => ["onboarding", "probation", "active"].includes(e.status) && (e.status === "onboarding" || (e.dateOfJoining != null && e.dateOfJoining >= cutoff)))
+    .map((e) => ({
+      e,
+      dept: e.departmentId ? dm.get(e.departmentId)?.name ?? null : null,
+      loc: e.locationId ? lm.get(e.locationId)?.name ?? null : null,
+      manager: e.managerId ? em.get(e.managerId)?.displayName ?? null : null,
+    }));
+  const tasks = await onboardingTasksFor(rows.map((r) => r.e.id));
   const q = (sp.q ?? "").toLowerCase();
   const list = rows.filter((r) => (r.e.status === "onboarding" || tasks.some((x) => x.task.employeeId === r.e.id && x.task.status !== "done"))
     && (!sp.dept || String(r.e.departmentId) === sp.dept) && (!sp.loc || String(r.e.locationId) === sp.loc) && (!q || r.e.displayName.toLowerCase().includes(q)))
     .sort((a, b) => (a.e.dateOfJoining ?? "").localeCompare(b.e.dateOfJoining ?? ""));
-  const bucket = (d: string | null) => !d || d < today ? "Pending" : d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : d === addDays(today, 2) ? "Day after" : "Later";
+  const bucket = (d: string | null) => (!d || d < today ? "Pending" : d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : d === addDays(today, 2) ? "Day after" : "Later");
   const groups = ["Pending", "Today", "Tomorrow", "Day after", "Later"];
   return (
     <>

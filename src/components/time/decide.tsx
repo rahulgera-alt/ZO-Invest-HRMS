@@ -7,7 +7,7 @@ import { toast } from "@/components/toast";
 import { Modal } from "./modal";
 
 /** Reject / Approve on an approval row; each opens the Apps Script decide() modal with a comment. */
-export function DecideButtons({ kind, id, who, summary, what, compact }: { kind: "leave" | "att"; id: number; who: string; summary: string; what: string; compact?: boolean }) {
+export function DecideButtons({ kind, id, who, summary, what, compact }: { kind: "leave" | "att"; id: string; who: string; summary: string; what: string; compact?: boolean }) {
   const [dec, setDec] = useState<"approve" | "reject" | null>(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
@@ -59,7 +59,7 @@ export function DecideButtons({ kind, id, who, summary, what, compact }: { kind:
 }
 
 /** Generic task: dismiss without acting. */
-export function DismissButton({ id }: { id: number }) {
+export function DismissButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   return (
     <button type="button" className="btn out" disabled={pending} onClick={() => start(async () => {

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { and, eq, gte, inArray, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { deptMap, getAuditState, getCoreState, getInboxState, getLifecycleState, locMap } from "@/lib/api-store";
 import { closeDueExits, listExits } from "@/lib/exits";
 import { startDueJoiners } from "@/lib/onboarding";
 import { regStatus } from "@/lib/org-reports";
@@ -14,20 +13,29 @@ export default async function OrgDashboard({ searchParams }: { searchParams: Pro
   await Promise.all([closeDueExits(), startDueJoiners()]);
   const sp = await searchParams;
   const span = [7, 14, 30].includes(Number(sp.d)) ? Number(sp.d) : 14;
-  const db = await getDb();
   const today = todayIST();
   const month = today.slice(0, 7);
   const since = addDays(today, -(span - 1));
-  const [emps, logins, pend, onb, exitT, cands, exits] = await Promise.all([
-    db.select({ e: t.employees, dept: t.departments.name, loc: t.locations.name, cred: t.credentials.updatedAt, last: t.credentials.lastLoginAt }).from(t.employees)
-      .leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id)).leftJoin(t.locations, eq(t.employees.locationId, t.locations.id)).leftJoin(t.credentials, eq(t.credentials.employeeId, t.employees.id)),
-    db.select({ at: t.auditLog.at, who: t.auditLog.actorId }).from(t.auditLog).where(and(eq(t.auditLog.action, "LOGIN"), gte(t.auditLog.at, new Date(`${since}T00:00:00+05:30`)))),
-    db.select({ kind: t.inboxItems.kind }).from(t.inboxItems).where(eq(t.inboxItems.status, "pending")),
-    db.select({ id: t.onboardingTasks.id }).from(t.onboardingTasks).where(ne(t.onboardingTasks.status, "done")),
-    db.select({ id: t.exitTasks.id }).from(t.exitTasks).innerJoin(t.exits, eq(t.exitTasks.exitId, t.exits.id)).where(and(ne(t.exitTasks.status, "done"), inArray(t.exits.status, ["in_progress", "exited"]))),
-    db.select({ id: t.candidates.id }).from(t.candidates).where(inArray(t.candidates.stage, ["preboarding", "offer_released", "offer_accepted"])),
-    listExits(inArray(t.exits.status, ["under_review", "in_progress", "exited"])),
+  const [core, inbox, lc, auditLog, exits] = await Promise.all([
+    getCoreState(), getInboxState(), getLifecycleState(), getAuditState(),
+    listExits((x) => ["under_review", "in_progress", "exited"].includes(x.status)),
   ]);
+  const dm = deptMap(core.departments), lm = locMap(core.locations);
+  const emps = core.employees.map((e) => ({
+    e,
+    dept: e.departmentId ? dm.get(e.departmentId)?.name ?? null : null,
+    loc: e.locationId ? lm.get(e.locationId)?.name ?? null : null,
+    cred: null as Date | null,
+    last: null as Date | null,
+  }));
+  const sinceMs = new Date(`${since}T00:00:00+05:30`).getTime();
+  const logins = auditLog.filter((a) => a.action === "LOGIN" && a.at.getTime() >= sinceMs);
+  const pend = inbox.inboxItems.filter((i) => i.status === "pending");
+  const onb = lc.onboardingTasks.filter((tk) => tk.status !== "done");
+  const exitStatus = new Map(lc.exits.map((x) => [x.id, x.status]));
+  const exitT = lc.exitTasks.filter((tk) => tk.status !== "done" && ["in_progress", "exited"].includes(exitStatus.get(tk.exitId) ?? ""));
+  const cands = lc.candidates.filter((c) => ["preboarding", "offer_released", "offer_accepted"].includes(c.stage));
+
   const cur = emps.filter((x) => x.e.status !== "exited");
   const joinedM = emps.filter((x) => x.e.dateOfJoining?.slice(0, 7) === month && x.e.dateOfJoining <= today).length;
   const leftM = emps.filter((x) => x.e.exitDate?.slice(0, 7) === month && x.e.status === "exited").length;
@@ -43,7 +51,7 @@ export default async function OrgDashboard({ searchParams }: { searchParams: Pro
     { n: count("people."), l: "Profile tasks", href: "/inbox?g=people", c: "var(--ok)" },
   ];
   const daysL = Array.from({ length: span }, (_, i) => addDays(since, i));
-  const perDay = daysL.map((d) => ({ d, n: new Set(logins.filter((l) => l.at.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === d).map((l) => l.who)).size }));
+  const perDay = daysL.map((d) => ({ d, n: new Set(logins.filter((l) => l.at.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === d).map((l) => l.actorId)).size }));
   const max = Math.max(1, ...perDay.map((x) => x.n));
   const hires = emps.filter((x) => x.e.dateOfJoining && x.e.dateOfJoining >= addDays(today, -30) && x.e.status !== "exited").sort((a, b) => b.e.dateOfJoining!.localeCompare(a.e.dateOfJoining!));
   const recentExits = exits.filter((x) => x.x.status !== "under_review").sort((a, b) => b.x.lastWorkingDay.localeCompare(a.x.lastWorkingDay)).slice(0, 6);

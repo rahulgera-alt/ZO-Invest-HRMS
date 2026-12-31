@@ -49,7 +49,7 @@ export function HolidayForm() {
   );
 }
 
-export function DeleteHoliday({ id, name }: { id: number; name: string }) {
+export function DeleteHoliday({ id, name }: { id: string; name: string }) {
   const [pending, start] = useTransition();
   return (
     <button type="button" className="btn-cx" disabled={pending} aria-label={`Remove ${name}`} title="Remove"

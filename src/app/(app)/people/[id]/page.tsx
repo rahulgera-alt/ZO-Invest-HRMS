@@ -5,8 +5,6 @@ import { getPerson, directReports, lookups, type PersonPrivate, type PersonFull 
 import { updatePerson } from "@/app/actions/people";
 import { PersonForm } from "@/components/person-form";
 import { ChangePasswordForm, SetPasswordForm } from "@/components/password-forms";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
 import { previewViewer } from "@/lib/target";
 import { WelcomeArt } from "@/components/time/status";
 import { Avatar, PersonLink, StatusTag, fmtDate, tenure, EMPLOYMENT_TYPES, ROLES } from "@/components/ui";
@@ -23,11 +21,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; tab?: string }> }) {
   const me = await requireViewer();
-  // Previewing someone: the page follows *their* access (what they could see and edit), read-only.
   const pv = await previewViewer(me);
   const v = pv ?? me;
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
+  const id = (await params).id.trim();
+  if (!id) notFound();
   const p = await getPerson(v, id);
   if (!p) notFound();
   const sq = await searchParams;
@@ -37,11 +34,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const priv = "phone" in p ? (p as PersonPrivate) : null;
   const full = "role" in p ? (p as PersonFull) : null;
   const reports = await directReports(v, p.id);
-  const [cred] = v.isPeopleAdmin || isSelf
-    ? await (await getDb()).select({ at: t.credentials.updatedAt, last: t.credentials.lastLoginAt }).from(t.credentials).where(eq(t.credentials.employeeId, p.id))
-    : [];
 
-  // Exits: the person, their manager and HR see the exit; only the person resigns, HR or the manager initiates.
   const exitSeen = isSelf || v.isPeopleAdmin || p.managerId === v.id;
   const xs = await getExitSettings();
   const ex = exitSeen ? await latestExitFor(p.id) : null;
@@ -100,8 +93,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           />
           {v.isPeopleAdmin ? (
             <section className="card" style={{ marginTop: 16 }}>
-              <div className="card-h"><h3>Sign-in password</h3>{cred?.last ? <span className="faint small">Last signed in {fmtDate(cred.last.toISOString().slice(0, 10))}</span> : null}</div>
-              <SetPasswordForm id={p.id} hasPassword={!!cred} email={p.email ?? null} />
+              <div className="card-h"><h3>Sign-in password</h3></div>
+              <SetPasswordForm id={p.id} hasPassword={Boolean(p.email)} email={p.email ?? null} />
             </section>
           ) : null}
         </>
@@ -143,7 +136,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             ) : <div className="empty small">No direct reports.</div>}
           </section>
 
-          {isSelf && cred && !pv ? (
+          {isSelf && !pv ? (
             <section className="card">
               <div className="card-h"><h3>Change password</h3></div>
               <ChangePasswordForm />
@@ -160,7 +153,7 @@ const STAGES = [["under_review", "Under review"], ["in_progress", "Exit in progr
 
 async function ExitTab({ ex, isSelf, ro, admin, showStatus, allowWithdraw }: { ex: NonNullable<Awaited<ReturnType<typeof latestExitFor>>>; isSelf: boolean; ro: boolean; admin: boolean; showStatus: boolean; allowWithdraw: boolean }) {
   const tasks = await tasksFor([ex.id]);
-  const mine = tasks.filter((x) => isSelf ? x.task.owner === "employee" : true);
+  const mine = tasks.filter((x) => (isSelf ? x.task.owner === "employee" : true));
   const at = STAGES.findIndex(([k]) => k === ex.status);
   const [st, cls] = EXIT_STATUS[ex.status];
   return (

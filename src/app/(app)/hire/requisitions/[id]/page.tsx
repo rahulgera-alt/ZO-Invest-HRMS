@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, getLifecycleState, locMap } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { isHireAdmin } from "@/lib/hire";
 import { EMP_TYPE, inr, REQ_STATUS } from "@/lib/hire-rules";
@@ -15,17 +13,22 @@ const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", d
 
 export default async function Requisition({ params }: { params: Promise<{ id: string }> }) {
   const v = await requireViewer();
-  const id = Number((await params).id);
-  const db = await getDb();
-  const by = alias(t.employees, "by"), hm = alias(t.employees, "hm"), rep = alias(t.employees, "rep"), dec = alias(t.employees, "dec");
-  const [x] = await db.select({ r: t.requisitions, dept: t.departments.name, loc: t.locations.name, by: by.displayName, hm: hm.displayName, rep: rep.displayName, dec: dec.displayName })
-    .from(t.requisitions).leftJoin(t.departments, eq(t.requisitions.departmentId, t.departments.id)).leftJoin(t.locations, eq(t.requisitions.locationId, t.locations.id))
-    .leftJoin(by, eq(t.requisitions.requestedById, by.id)).leftJoin(hm, eq(t.requisitions.hiringManagerId, hm.id)).leftJoin(rep, eq(t.requisitions.replacingId, rep.id))
-    .leftJoin(dec, eq(t.requisitions.decidedById, dec.id)).where(eq(t.requisitions.id, id));
+  const id = (await params).id.trim();
+  const [lc, core, log] = await Promise.all([getLifecycleState(), getCoreState(), activityFor([`requisition:${id}`])]);
+  const r = lc.requisitions.find((x) => x.id === id);
   const admin = isHireAdmin(v);
-  if (!x || !(admin || x.r.requestedById === v.id || x.r.hiringManagerId === v.id)) notFound();
-  const { r } = x;
-  const [[job], log] = await Promise.all([db.select().from(t.jobs).where(eq(t.jobs.requisitionId, r.id)), activityFor([`requisition:${r.id}`])]);
+  if (!r || !(admin || r.requestedById === v.id || r.hiringManagerId === v.id)) notFound();
+  const em = empMap(core.employees), dm = deptMap(core.departments), lm = locMap(core.locations);
+  const x = {
+    r,
+    dept: r.departmentId ? dm.get(r.departmentId)?.name ?? null : null,
+    loc: r.locationId ? lm.get(r.locationId)?.name ?? null : null,
+    by: em.get(r.requestedById)?.displayName ?? "—",
+    hm: r.hiringManagerId ? em.get(r.hiringManagerId)?.displayName ?? null : null,
+    rep: r.replacingId ? em.get(r.replacingId)?.displayName ?? null : null,
+    dec: r.decidedById ? em.get(r.decidedById)?.displayName ?? null : null,
+  };
+  const job = lc.jobs.find((j) => j.requisitionId === r.id);
   return (
     <>
       <div className="hr-jh card">

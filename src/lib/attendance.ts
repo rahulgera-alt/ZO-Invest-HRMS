@@ -1,36 +1,20 @@
 import "server-only";
 import { cache } from "react";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState, getTimeLeaveState } from "@/lib/api-store";
+import type * as T from "@/lib/types";
 import { getSettings, getHolidays } from "@/lib/settings";
 import { addDays, DOW, dowOf, secs, todayIST } from "@/lib/dates";
 
 export type DayKind = "present" | "wfh" | "on_duty" | "leave" | "absent" | "holiday" | "woff" | "today" | "none";
 
 export type DayRow = {
-  date: string;
-  dow: string;
-  kind: DayKind;
-  remark: string;
-  note: string;
-  firstIn: string | null;
-  lastOut: string | null;
-  punches: [string, "IN" | "OUT", string][];
-  holiday: string;
-  isToday: boolean;
-  isOff: boolean;
-  grossMin: number | null;
-  effMin: number | null;
-  breakMin: number | null;
-  lateMin: number | null;
-  /** [startMin, endMin] since midnight, for the timeline bar. */
-  segments: [number, number][];
-  /** Missing IN / OUT punch. */
-  incomplete: boolean;
-  source: string;
-  locked: boolean;
-  leave: { id: number; type: string; code: string; status: string; portion: number; half: string; off: string } | null;
-  requests: { id: number; kind: t.AttendanceRequestKind; status: string; payload: Record<string, string | number> }[];
+  date: string; dow: string; kind: DayKind; remark: string; note: string;
+  firstIn: string | null; lastOut: string | null; punches: [string, "IN" | "OUT", string][];
+  holiday: string; isToday: boolean; isOff: boolean;
+  grossMin: number | null; effMin: number | null; breakMin: number | null; lateMin: number | null;
+  segments: [number, number][]; incomplete: boolean; source: string; locked: boolean;
+  leave: { id: string; type: string; code: string; status: string; portion: number; half: string; off: string } | null;
+  requests: { id: string; kind: T.AttendanceRequestKind; status: string; payload: Record<string, string | number> }[];
 };
 
 function segmentsOf(p: [string, "IN" | "OUT", string][]) {
@@ -44,22 +28,16 @@ function segmentsOf(p: [string, "IN" | "OUT", string][]) {
   return segs;
 }
 
-/**
- * Attendance log for one employee, newest first. Status per day is derived, in this order:
- * leave remark / leave request → weekly off → holiday → punches (present) → WFH / On duty → absent → today → nothing.
- */
-export async function buildDays(employeeId: number, start: string, end: string): Promise<DayRow[]> {
+export async function buildDays(employeeId: string, start: string, end: string): Promise<DayRow[]> {
   if (!start || !end || start > end) return [];
-  const db = await getDb();
-  const [settings, hol] = await Promise.all([getSettings(), getHolidays()]);
-  const [rows, leaves, reqs] = await Promise.all([
-    db.select().from(t.attendanceDays).where(and(eq(t.attendanceDays.employeeId, employeeId), gte(t.attendanceDays.date, start), lte(t.attendanceDays.date, end))),
-    db.select({ r: t.leaveRequests, type: t.leaveTypes.name, code: t.leaveTypes.code }).from(t.leaveRequests)
-      .innerJoin(t.leaveTypes, eq(t.leaveRequests.leaveTypeId, t.leaveTypes.id))
-      .where(and(eq(t.leaveRequests.employeeId, employeeId), inArray(t.leaveRequests.status, ["recorded", "approved", "pending"]), lte(t.leaveRequests.fromDate, end), gte(t.leaveRequests.toDate, start))),
-    db.select().from(t.attendanceRequests)
-      .where(and(eq(t.attendanceRequests.employeeId, employeeId), inArray(t.attendanceRequests.status, ["pending", "approved"]), lte(t.attendanceRequests.fromDate, end), gte(t.attendanceRequests.toDate, start))),
-  ]);
+  const [settings, hol, tl] = await Promise.all([getSettings(), getHolidays(), getTimeLeaveState()]);
+  const ltMap = new Map(tl.leaveTypes.map((x) => [x.id, x]));
+  const rows = tl.attendanceDays.filter((r) => r.employeeId === employeeId && r.date >= start && r.date <= end);
+  const leaves = tl.leaveRequests
+    .filter((r) => r.employeeId === employeeId && ["recorded", "approved", "pending"].includes(r.status) && r.fromDate <= end && r.toDate >= start)
+    .map((r) => { const lt = ltMap.get(r.leaveTypeId); return { r, type: lt?.name ?? "Leave", code: lt?.code ?? "LV" }; });
+  const reqs = tl.attendanceRequests.filter((r) => r.employeeId === employeeId && ["pending", "approved"].includes(r.status) && r.fromDate <= end && r.toDate >= start);
+
   const byDate = new Map(rows.map((r) => [r.date, r]));
   const leaveMap = new Map<string, DayRow["leave"]>();
   for (const { r, type, code } of leaves) {
@@ -91,8 +69,7 @@ export async function buildDays(employeeId: number, start: string, end: string):
       segments = [[Math.round(inS! / 60), Math.round(outS! / 60)]];
       effMin = grossMin;
     }
-    const dayReqs = reqs.filter((q) => q.fromDate <= d && q.toDate >= d)
-      .map((q) => ({ id: q.id, kind: q.kind, status: q.status, payload: q.payload }));
+    const dayReqs = reqs.filter((q) => q.fromDate <= d && q.toDate >= d).map((q) => ({ id: q.id, kind: q.kind, status: q.status, payload: q.payload }));
     const partialOk = dayReqs.some((q) => q.kind === "partial_day" && q.status === "approved");
     const lateMin = inS != null && !partialOk ? Math.max(0, Math.round((inS - shiftStart) / 60)) : null;
     const lv = leaveMap.get(d) ?? null;
@@ -103,7 +80,7 @@ export async function buildDays(employeeId: number, start: string, end: string):
     let kind: DayKind;
     if (/bereavement/.test(rem) || (/leave/.test(rem) && (!/half/.test(rem) || !hasTime))) kind = "leave";
     else if (lv && lv.status !== "pending" && lv.portion >= 1 && !hasTime) kind = "leave";
-    else if (lv && lv.status !== "pending" && lv.off) kind = "leave"; // sandwiched weekly off / holiday
+    else if (lv && lv.status !== "pending" && lv.off) kind = "leave";
     else if (isWoff && !hasTime) kind = "woff";
     else if (holiday && !hasTime) kind = "holiday";
     else if (hasTime || /present|missing/.test(rem)) kind = "present";
@@ -124,17 +101,12 @@ export async function buildDays(employeeId: number, start: string, end: string):
   return out;
 }
 
-/**
- * Past working days with no time entries, newest first: each one is a task in the employee's Inbox.
- * Worked out from attendance every time, so a task goes away by itself once the day is regularized, marked or covered by leave.
- * Days with a request waiting for the manager are left out (it's the manager's turn), and come back if it is rejected.
- */
-export const missingDays = cache(async (employeeId: number): Promise<DayRow[]> => {
-  const db = await getDb();
-  const [e] = await db.select({ doj: t.employees.dateOfJoining, status: t.employees.status }).from(t.employees).where(eq(t.employees.id, employeeId));
-  if (!e?.doj || e.status === "exited") return []; // without a joining date we can't tell which days they should have worked
+export const missingDays = cache(async (employeeId: string): Promise<DayRow[]> => {
+  const { employees } = await getCoreState();
+  const e = employees.find((x) => x.id === employeeId);
+  if (!e?.dateOfJoining || e.status === "exited") return [];
   const today = todayIST(), year = addDays(today, -365);
-  const rows = await buildDays(employeeId, e.doj > year ? e.doj : year, addDays(today, -1));
+  const rows = await buildDays(employeeId, e.dateOfJoining > year ? e.dateOfJoining : year, addDays(today, -1));
   return rows.filter((d) => d.kind === "none" && d.leave?.status !== "pending" && !d.requests.some((r) => r.status === "pending"));
 });
 
@@ -153,11 +125,10 @@ export function monthStats(rows: DayRow[]) {
   return s;
 }
 
-/** Today's status for a set of employees (Home, My Team). */
-export async function todayStatus(employeeIds: number[]) {
-  if (!employeeIds.length) return new Map<number, DayRow>();
+export async function todayStatus(employeeIds: string[]) {
+  if (!employeeIds.length) return new Map<string, DayRow>();
   const today = todayIST();
-  const out = new Map<number, DayRow>();
+  const out = new Map<string, DayRow>();
   await Promise.all(employeeIds.map(async (id) => {
     const [row] = await buildDays(id, today, today);
     if (row) out.set(id, row);

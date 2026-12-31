@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { and, eq, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getContentState, getCoreState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { resolveTarget } from "@/lib/target";
 import { buildDays } from "@/lib/attendance";
@@ -32,7 +31,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const start0 = key === "30d" ? addDays(today, -29) : monthStart(key);
   const start = start0 < doj ? doj : start0;
   const end = key === "30d" || monthEnd(key) > today ? today : monthEnd(key);
-  // calendar view always shows a whole month
   const calMonth = key === "30d" ? today.slice(0, 7) : key;
   const [rows, calRows] = await Promise.all([
     buildDays(emp.id, start, end),
@@ -48,7 +46,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   });
   const shown = (calRows ?? rows).map(toRow);
 
-  // stats (Apps Script attStats)
   const st = { present: 0, wfh: 0, leave: 0, absent: 0, late: 0, inN: 0, gSum: 0, gN: 0 };
   for (const r of rows) {
     if (r.kind === "present") st.present++;
@@ -58,8 +55,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     if (r.firstIn) { st.inN++; if ((r.lateMin ?? 0) > 0) st.late++; }
     if (r.grossMin) { st.gSum += r.grossMin; st.gN++; }
   }
-  // ── Keka overview row: Attendance Stats (Me vs My Team), Timings, Actions ──
-  const dow = dowOf(today); // 0 = Sunday
+  const dow = dowOf(today);
   const thisMon = addDays(today, -((dow + 6) % 7));
   const prevMonth = monthsBetween(addDays(monthStart(today.slice(0, 7)), -1), addDays(monthStart(today.slice(0, 7)), -1))[0];
   const PERIODS = {
@@ -70,21 +66,20 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   } as const;
   const pk = (sp.p && sp.p in PERIODS ? sp.p : "lw") as keyof typeof PERIODS;
   const per = PERIODS[pk];
-  const db = await getDb();
-  const reports = await db.select({ id: t.employees.id }).from(t.employees).where(and(eq(t.employees.managerId, emp.id), eq(t.employees.status, "active")));
-  const peers = reports.length || !emp.managerId ? [] : await db.select({ id: t.employees.id }).from(t.employees)
-    .where(and(eq(t.employees.managerId, emp.managerId), eq(t.employees.status, "active"), ne(t.employees.id, emp.id)));
+  const [{ employees }, { documents }] = await Promise.all([getCoreState(), getContentState()]);
+  const reports = employees.filter((e) => e.managerId === emp.id && e.status === "active");
+  const peers = reports.length || !emp.managerId ? [] : employees.filter((e) => e.managerId === emp.managerId && e.status === "active" && e.id !== emp.id);
   const teamIds = (reports.length ? reports : peers).map((x) => x.id);
   const statOf = (ds: Awaited<ReturnType<typeof buildDays>>) => {
     const g = ds.filter((d) => d.grossMin), ins = ds.filter((d) => d.firstIn);
     return { avgMin: g.length ? Math.round(g.reduce((a, d) => a + d.grossMin!, 0) / g.length) : null, onTime: ins.length ? Math.round((100 * ins.filter((d) => (d.lateMin ?? 0) <= 0).length) / ins.length) : null, days: g.length };
   };
   const clamp = (from: string) => (from < doj ? doj : from);
-  const [meDays, teamDays, [policy]] = await Promise.all([
+  const [meDays, teamDays] = await Promise.all([
     buildDays(emp.id, clamp(per.from), per.to),
     Promise.all(teamIds.map((id) => buildDays(id, per.from, per.to))),
-    db.select({ id: t.documents.id }).from(t.documents).where(and(eq(t.documents.title, "Leave & Attendance Policy"), eq(t.documents.active, 1))).limit(1),
   ]);
+  const policyDoc = documents.find((d) => d.title === "Leave & Attendance Policy" && d.active);
   const todayRow = rows.find((r) => r.isToday);
   const lastPunch = todayRow?.punches.at(-1)?.[1];
   const hrefP = (p: string) => { const q = new URLSearchParams(); if (!self) q.set("emp", String(emp.id)); if (key !== "30d") q.set("m", key); if (view === "cal") q.set("view", "cal"); if (p !== "lw") q.set("p", p); const s = q.toString(); return `/me/attendance${s ? `?${s}` : ""}`; };
@@ -114,7 +109,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <AttTimings offs={settings.weeklyOffs} start={shift[0]} end={shift[1]} breakMin={settings.breakMinutes} todayIdx={dow} />
         </div>
         <div><div className="ao-t">Actions</div>
-          <AttActions policyHref={policy ? `/org/documents/${policy.id}` : "/org/documents"} clock={clock} next={lastPunch === "IN" ? "OUT" : "IN"} />
+          <AttActions policyHref={policyDoc ? `/org/documents/${policyDoc.id}` : "/org/documents"} clock={clock} next={lastPunch === "IN" ? "OUT" : "IN"} />
         </div>
       </div>
       <div className="sec-title">Attendance Log <small>Shift {shiftLabel.replace(" - ", " – ")} · {emp.displayName}</small></div>

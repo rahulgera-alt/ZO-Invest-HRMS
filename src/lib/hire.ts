@@ -1,131 +1,139 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { backendJson } from "@/lib/backend";
+import { deptMap, empMap, getCoreState, getLifecycleState, locMap } from "@/lib/api-store";
+import type * as T from "@/lib/types";
 import type { Viewer } from "@/lib/auth/current";
-import { getOnboardingSettings, newToken } from "@/lib/onboarding";
+import { getOnboardingSettings } from "@/lib/onboarding";
 import { logActivity, notify } from "@/lib/notify";
 import { ARCHIVED, HIRED, PREBOARDING, readHireSettings, type HireSettings } from "@/lib/hire-rules";
 
 export const getHireSettings = cache(async (): Promise<HireSettings> => {
-  const db = await getDb();
-  const [row] = await db.select().from(t.settings).where(eq(t.settings.key, "hire"));
-  return readHireSettings(row?.value);
+  const { settings } = await getCoreState();
+  return readHireSettings(settings.hire);
 });
 
 export async function nextJobCode() {
-  const s = await getHireSettings();
-  const db = await getDb();
-  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(nullif(regexp_replace(${t.jobs.code}, '\\D', '', 'g'), '')::int), 0)` }).from(t.jobs);
-  return `${s.jobPrefix}-${String(Number(n) + 1).padStart(3, "0")}`;
+  const [s, { jobs }] = await Promise.all([getHireSettings(), getLifecycleState()]);
+  const max = jobs.reduce((m, j) => Math.max(m, Number(j.code.replace(/\D/g, "")) || 0), 0);
+  return `${s.jobPrefix}-${String(max + 1).padStart(3, "0")}`;
 }
 
-/** HR and admins run Hire. Everyone else sees only jobs where they are on the hiring team. */
 export const isHireAdmin = (v: Viewer) => v.isPeopleAdmin;
-export const onTeam = (v: Viewer, j: t.Job) => j.hiringManagerId === v.id || j.recruiterId === v.id || j.team.includes(v.id);
-export const canSeeJob = (v: Viewer, j: t.Job) => isHireAdmin(v) || onTeam(v, j);
+export const onTeam = (v: Viewer, j: T.Job) => j.hiringManagerId === v.id || j.recruiterId === v.id || j.team.includes(v.id);
+export const canSeeJob = (v: Viewer, j: T.Job) => isHireAdmin(v) || onTeam(v, j);
 
-/** May this person open an application? Hiring team, HR, or someone interviewing them. */
-export async function canSeeApplication(v: Viewer, a: t.Application, j: t.Job) {
+export async function canSeeApplication(v: Viewer, a: T.Application, j: T.Job) {
   if (canSeeJob(v, j)) return true;
-  const db = await getDb();
-  const ivs = await db.select({ ids: t.interviews.interviewerIds }).from(t.interviews).where(eq(t.interviews.applicationId, a.id));
-  return ivs.some((i) => i.ids.includes(v.id));
+  const { interviews } = await getLifecycleState();
+  return interviews.some((i) => i.applicationId === a.id && i.interviewerIds.includes(v.id));
 }
 
-const hm = alias(t.employees, "hm");
-const rec = alias(t.employees, "rec");
-
-export async function listJobs(where?: ReturnType<typeof eq>) {
-  const db = await getDb();
-  const rows = await db.select({ j: t.jobs, dept: t.departments.name, loc: t.locations.name, hm: hm.displayName, rec: rec.displayName }).from(t.jobs)
-    .leftJoin(t.departments, eq(t.jobs.departmentId, t.departments.id)).leftJoin(t.locations, eq(t.jobs.locationId, t.locations.id))
-    .leftJoin(hm, eq(t.jobs.hiringManagerId, hm.id)).leftJoin(rec, eq(t.jobs.recruiterId, rec.id))
-    .where(where).orderBy(desc(t.jobs.priority), desc(t.jobs.createdAt));
-  const counts = rows.length ? await db.select({ jobId: t.applications.jobId, stage: t.applications.stage, n: sql<number>`count(*)::int`, fresh: sql<number>`count(*) filter (where ${t.applications.createdAt} > now() - interval '7 days')::int` })
-    .from(t.applications).where(inArray(t.applications.jobId, rows.map((r) => r.j.id))).groupBy(t.applications.jobId, t.applications.stage) : [];
-  return rows.map((r) => {
-    const mine = counts.filter((c) => c.jobId === r.j.id);
-    const n = (st: string) => mine.filter((c) => c.stage === st).reduce((s, c) => s + Number(c.n), 0);
-    const total = mine.reduce((s, c) => s + Number(c.n), 0);
-    return { ...r, total, active: total - n(ARCHIVED) - n(HIRED), hired: n(HIRED), archived: n(ARCHIVED), fresh: mine.reduce((s, c) => s + Number(c.fresh), 0), byStage: Object.fromEntries(mine.map((c) => [c.stage, Number(c.n)])) as Record<string, number> };
-  });
+export async function listJobs(pred?: (j: T.Job) => boolean) {
+  const [{ jobs, applications }, { departments, locations, employees }] = await Promise.all([getLifecycleState(), getCoreState()]);
+  const dm = deptMap(departments), lm = locMap(locations), em = empMap(employees);
+  const weekAgo = Date.now() - 7 * 86400000;
+  return jobs
+    .filter((j) => !pred || pred(j))
+    .sort((a, b) => (b.priority - a.priority) || (b.createdAt.getTime() - a.createdAt.getTime()))
+    .map((j) => {
+      const mine = applications.filter((a) => a.jobId === j.id);
+      const byStage: Record<string, number> = {};
+      for (const a of mine) byStage[a.stage] = (byStage[a.stage] ?? 0) + 1;
+      const total = mine.length;
+      return {
+        j,
+        dept: j.departmentId ? dm.get(j.departmentId)?.name ?? null : null,
+        loc: j.locationId ? lm.get(j.locationId)?.name ?? null : null,
+        hm: j.hiringManagerId ? em.get(j.hiringManagerId)?.displayName ?? null : null,
+        rec: j.recruiterId ? em.get(j.recruiterId)?.displayName ?? null : null,
+        total,
+        active: total - (byStage[ARCHIVED] ?? 0) - (byStage[HIRED] ?? 0),
+        hired: byStage[HIRED] ?? 0,
+        archived: byStage[ARCHIVED] ?? 0,
+        fresh: mine.filter((a) => a.createdAt.getTime() > weekAgo).length,
+        byStage,
+      };
+    });
 }
 export type JobRow = Awaited<ReturnType<typeof listJobs>>[number];
 
-export async function listApplications(where?: ReturnType<typeof and>) {
-  const db = await getDb();
-  return db.select({ a: t.applications, job: t.jobs.title, jobCode: t.jobs.code, jobId: t.jobs.id, ref: t.employees.displayName }).from(t.applications)
-    .innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id)).leftJoin(t.employees, eq(t.applications.referredById, t.employees.id))
-    .where(where).orderBy(desc(t.applications.stageAt));
+export async function listApplications(pred?: (a: T.Application) => boolean) {
+  const [{ applications, jobs }, { employees }] = await Promise.all([getLifecycleState(), getCoreState()]);
+  const jm = new Map(jobs.map((j) => [j.id, j]));
+  const em = empMap(employees);
+  return applications
+    .filter((a) => !pred || pred(a))
+    .sort((a, b) => b.stageAt.getTime() - a.stageAt.getTime())
+    .map((a) => {
+      const j = jm.get(a.jobId);
+      return {
+        a,
+        job: j?.title ?? "",
+        jobCode: j?.code ?? "",
+        jobId: a.jobId,
+        ref: a.referredById ? em.get(a.referredById)?.displayName ?? null : null,
+      };
+    });
 }
 export type AppRow = Awaited<ReturnType<typeof listApplications>>[number];
 
-/** Same person applying twice: matched on email or phone across all jobs. */
-export async function duplicatesOf(a: { id?: number; email: string; phone?: string | null }) {
-  const db = await getDb();
+export async function duplicatesOf(a: { id?: string; email: string; phone?: string | null }) {
+  const { applications, jobs } = await getLifecycleState();
+  const jm = new Map(jobs.map((j) => [j.id, j]));
+  const email = a.email.toLowerCase();
   const phone = (a.phone ?? "").replace(/\D/g, "").slice(-10);
-  return db.select({ a: t.applications, job: t.jobs.title }).from(t.applications).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id))
-    .where(and(
-      a.id ? ne(t.applications.id, a.id) : undefined,
-      phone.length >= 10
-        ? sql`(lower(${t.applications.email}) = ${a.email.toLowerCase()} or right(regexp_replace(coalesce(${t.applications.phone}, ''), '\\D', '', 'g'), 10) = ${phone})`
-        : sql`lower(${t.applications.email}) = ${a.email.toLowerCase()}`,
-    ));
+  return applications
+    .filter((x) => !a.id || x.id !== a.id)
+    .filter((x) => x.email.toLowerCase() === email || (phone.length >= 10 && (x.phone ?? "").replace(/\D/g, "").slice(-10) === phone))
+    .map((x) => ({ a: x, job: jm.get(x.jobId)?.title ?? "" }));
 }
 
-/**
- * Hand-off to Org > Onboarding > Preboarding (Keka: "Accepting an offer creates the preboarding record").
- * Creates the candidate record from the application and job, so nobody types the details twice.
- */
-export async function handToPreboarding(a: t.Application, j: t.Job, actor: { id: number; name: string }) {
-  const db = await getDb();
+export async function handToPreboarding(a: T.Application, j: T.Job, actor: { id: string; name: string }) {
   if (a.candidateId) return a.candidateId;
-  const s = await getOnboardingSettings();
-  const [c] = await db.insert(t.candidates).values({
-    firstName: a.firstName, lastName: a.lastName, email: a.email.toLowerCase(), phone: a.phone, designation: j.title,
-    departmentId: j.departmentId, locationId: j.locationId, managerId: j.hiringManagerId, employmentType: j.employmentType,
-    token: newToken(), ownerId: actor.id, jobId: j.id, applicationId: a.id,
-    docs: s.documents.map((d) => ({ ...d, status: "pending" as const })),
-  }).returning();
-  await db.update(t.applications).set({ stage: PREBOARDING, stageAt: new Date(), candidateId: c.id }).where(eq(t.applications.id, a.id));
-  await logActivity(`candidate:${c.id}`, actor, "Moved from Hire", `${j.code} · ${j.title}`);
+  const [{ departments, locations }, s] = await Promise.all([getCoreState(), getOnboardingSettings()]);
+  const dm = deptMap(departments), lm = locMap(locations);
+  const c = await backendJson<{ externalId: string }>("POST", "/api/hrms/onboarding/candidates", {
+    firstName: a.firstName, lastName: a.lastName, email: a.email.toLowerCase(), phone: a.phone ?? undefined, designation: j.title,
+    department: j.departmentId ? dm.get(j.departmentId)?.name : undefined,
+    location: j.locationId ? lm.get(j.locationId)?.name : undefined,
+    managerId: j.hiringManagerId ?? undefined, employmentType: j.employmentType,
+  });
+  await backendJson("PATCH", `/api/hrms/onboarding/candidates/${encodeURIComponent(c.externalId)}`, {
+    jobId: j.id, applicationId: a.id, docs: s.documents.map((d) => ({ ...d, status: "pending" })),
+  });
+  await backendJson("PATCH", `/api/hrms/hire/applications/${encodeURIComponent(a.id)}`, { stage: PREBOARDING, candidateId: c.externalId });
+  await logActivity(`candidate:${c.externalId}`, actor, "Moved from Hire", `${j.code} · ${j.title}`);
   await logActivity(`application:${a.id}`, actor, "Moved to Preboarding", "Preboarding record created in Org > Onboarding");
-  return c.id;
+  return c.externalId;
 }
 
-/** Preboarding → Hired ("Add as employee"): close the loop in Hire, and fill the job and requisition. */
-export async function markHiredFromCandidate(c: t.Candidate, actor: { id: number; name: string }) {
+export async function markHiredFromCandidate(c: T.Candidate, actor: { id: string; name: string }) {
   if (!c.applicationId) return;
-  const db = await getDb();
-  await db.update(t.applications).set({ stage: HIRED, stageAt: new Date(), hiredAt: new Date() }).where(eq(t.applications.id, c.applicationId));
+  await backendJson("PATCH", `/api/hrms/hire/applications/${encodeURIComponent(c.applicationId)}`, { stage: HIRED, hiredAt: new Date().toISOString() });
   await logActivity(`application:${c.applicationId}`, actor, "Hired", "Added as employee from preboarding");
-  const [j] = await db.select().from(t.jobs).where(eq(t.jobs.id, c.jobId ?? 0));
+  const { jobs, applications } = await getLifecycleState();
+  const j = jobs.find((x) => x.id === (c.jobId ?? ""));
   if (!j) return;
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(t.applications).where(and(eq(t.applications.jobId, j.id), eq(t.applications.stage, HIRED)));
-  if (Number(n) >= j.openings && j.status === "open") {
-    await db.update(t.jobs).set({ status: "filled" }).where(eq(t.jobs.id, j.id));
-    if (j.requisitionId) await db.update(t.requisitions).set({ status: "filled" }).where(eq(t.requisitions.id, j.requisitionId));
+  const n = applications.filter((a) => a.jobId === j.id && a.stage === HIRED).length;
+  if (n >= j.openings && j.status === "open") {
+    await backendJson("PATCH", `/api/hrms/hire/jobs/${encodeURIComponent(j.id)}`, { status: "filled" });
+    if (j.requisitionId) await backendJson("PATCH", `/api/hrms/hire/requisitions/${encodeURIComponent(j.requisitionId)}`, { status: "filled" });
     await notify([j.hiringManagerId, j.recruiterId], { title: `${j.title} is filled`, body: `All ${j.openings} opening${j.openings === 1 ? "" : "s"} hired.`, link: `/hire/jobs/${j.id}`, ref: `job:${j.id}` }, actor);
   }
 }
 
-/** Offer declined or candidate archived in preboarding: archive the application with that reason. */
-export async function archiveFromCandidate(c: t.Candidate, reason: string, actor: { id: number | null; name: string }) {
+export async function archiveFromCandidate(c: T.Candidate, reason: string, actor: { id: string | null; name: string }) {
   if (!c.applicationId) return;
-  const db = await getDb();
-  await db.update(t.applications).set({ stage: ARCHIVED, stageAt: new Date(), archiveReason: reason }).where(eq(t.applications.id, c.applicationId));
+  await backendJson("PATCH", `/api/hrms/hire/applications/${encodeURIComponent(c.applicationId)}`, { stage: ARCHIVED, archiveReason: reason });
   await logActivity(`application:${c.applicationId}`, actor, "Archived", reason);
 }
 
-/** Departments, locations and people for Hire forms. */
 export async function hireLookups() {
   const { lookups } = await import("@/lib/people");
   const lk = await lookups();
   return { departments: lk.departments.map((d) => ({ id: d.id, name: d.name })), locations: lk.locations.map((d) => ({ id: d.id, name: d.name })), people: lk.managers };
 }
 
-/** Whole days between a moment and now. */
 export const daysSince = (d: Date) => Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
 export const msNow = () => Date.now();

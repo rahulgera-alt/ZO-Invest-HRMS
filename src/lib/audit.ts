@@ -1,19 +1,17 @@
 import "server-only";
-import { getDb, t } from "@/db";
+import { backendJson } from "@/lib/backend";
 
-type Actor = { actorId: number | null; actorLabel: string };
+type Actor = { actorId: string | null; actorLabel: string };
 
-/** Append one line to the audit log. Every write in every module calls this. */
 export async function audit(
   actor: Actor,
   action: string,
   entity: string,
-  entityId: string | number | null,
+  entityId: string | null,
   summary: string,
-  changes?: Record<string, { from: unknown; to: unknown }>,
+  changes?: Record<string, { from: unknown; to: unknown }>
 ) {
-  const db = await getDb();
-  await db.insert(t.auditLog).values({
+  await backendJson("POST", "/api/hrms/audit-logs", {
     actorId: actor.actorId,
     actorLabel: actor.actorLabel,
     action,
@@ -24,7 +22,6 @@ export async function audit(
   });
 }
 
-/** Field-level diff for the audit log; ignores fields that did not change. */
 export function diff<T extends Record<string, unknown>>(before: T, after: Partial<T>) {
   const out: Record<string, { from: unknown; to: unknown }> = {};
   for (const k of Object.keys(after)) {

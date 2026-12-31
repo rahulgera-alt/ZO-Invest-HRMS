@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { and, asc, desc, eq, gte, ilike, lte, ne, or } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, getTimeLeaveState, locMap } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { fD, plural } from "@/lib/fmt";
 import { filterOptions } from "@/lib/time-dash";
@@ -20,40 +18,44 @@ const PAGE = 25;
 const ok = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const istDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-/** Keka "Pending leave approvals": every leave request with filters, approve/reject in place. */
 export default async function TimeLeave({ searchParams }: { searchParams: Promise<SP> }) {
   await requirePeopleAdmin();
   const sp = await searchParams;
-  const db = await getDb();
   const status = STATUS.some((s) => s.value === sp.status) ? sp.status ?? "" : "";
-  const mgr = alias(t.employees, "mgr");
-  const actor = alias(t.employees, "actor");
-  const conds = [ne(t.employees.status, "exited")];
-  if (status === "") conds.push(eq(t.leaveRequests.status, "pending"));
-  else if (status !== "all") conds.push(eq(t.leaveRequests.status, status as "approved"));
-  if (Number(sp.dept)) conds.push(eq(t.employees.departmentId, Number(sp.dept)));
-  if (Number(sp.loc)) conds.push(eq(t.employees.locationId, Number(sp.loc)));
-  if (Number(sp.type)) conds.push(eq(t.leaveRequests.leaveTypeId, Number(sp.type)));
-  if (ok(sp.from)) conds.push(gte(t.leaveRequests.toDate, sp.from!));
-  if (ok(sp.to)) conds.push(lte(t.leaveRequests.fromDate, sp.to!));
-  if (sp.q) conds.push(or(ilike(t.employees.displayName, `%${sp.q}%`), ilike(t.employees.code, `%${sp.q}%`), ilike(t.leaveRequests.note, `%${sp.q}%`))!);
+  const [opts, core, tl] = await Promise.all([filterOptions(), getCoreState(), getTimeLeaveState()]);
+  const em = empMap(core.employees), dm = deptMap(core.departments), lm = locMap(core.locations);
+  const ltMap = new Map(tl.leaveTypes.map((x) => [x.id, x]));
+  const types = [...tl.leaveTypes].sort((a, b) => a.sort - b.sort).map((x) => ({ id: x.id, name: x.name }));
+  const qLower = (sp.q ?? "").toLowerCase();
 
-  const [opts, types, rows] = await Promise.all([
-    filterOptions(),
-    db.select({ id: t.leaveTypes.id, name: t.leaveTypes.name }).from(t.leaveTypes).orderBy(asc(t.leaveTypes.sort)),
-    db.select({
-      r: t.leaveRequests, type: t.leaveTypes.name, name: t.employees.displayName, code: t.employees.code, empId: t.employees.id,
-      dept: t.departments.name, loc: t.locations.name, mgrName: mgr.displayName, mgrStatus: mgr.status, actorName: actor.displayName,
-    }).from(t.leaveRequests)
-      .innerJoin(t.employees, eq(t.leaveRequests.employeeId, t.employees.id))
-      .innerJoin(t.leaveTypes, eq(t.leaveRequests.leaveTypeId, t.leaveTypes.id))
-      .leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id))
-      .leftJoin(t.locations, eq(t.employees.locationId, t.locations.id))
-      .leftJoin(mgr, eq(t.employees.managerId, mgr.id))
-      .leftJoin(actor, eq(t.leaveRequests.decidedById, actor.id))
-      .where(and(...conds))
-      .orderBy(desc(t.leaveRequests.createdAt)),
-  ]);
+  const rows = tl.leaveRequests
+    .map((r) => {
+      const emp = em.get(r.employeeId);
+      if (!emp || emp.status === "exited") return null;
+      const mgr = emp.managerId ? em.get(emp.managerId) : undefined;
+      const actor = r.decidedById ? em.get(r.decidedById) : undefined;
+      return {
+        r, type: ltMap.get(r.leaveTypeId)?.name ?? "Leave", name: emp.displayName, code: emp.code, empId: emp.id,
+        deptId: emp.departmentId, locId: emp.locationId,
+        dept: emp.departmentId ? dm.get(emp.departmentId)?.name ?? null : null,
+        loc: emp.locationId ? lm.get(emp.locationId)?.name ?? null : null,
+        mgrName: mgr?.displayName ?? null, mgrStatus: mgr?.status ?? null, actorName: actor?.displayName ?? null,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => {
+      if (!x) return false;
+      if (status === "" && x.r.status !== "pending") return false;
+      if (status !== "" && status !== "all" && x.r.status !== status) return false;
+      if (sp.dept && x.deptId !== sp.dept) return false;
+      if (sp.loc && x.locId !== sp.loc) return false;
+      if (sp.type && x.r.leaveTypeId !== sp.type) return false;
+      if (ok(sp.from) && x.r.toDate < sp.from!) return false;
+      if (ok(sp.to) && x.r.fromDate > sp.to!) return false;
+      if (qLower && !`${x.name} ${x.code} ${x.r.note ?? ""}`.toLowerCase().includes(qLower)) return false;
+      return true;
+    })
+    .sort((a, b) => b.r.createdAt.getTime() - a.r.createdAt.getTime());
+
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);

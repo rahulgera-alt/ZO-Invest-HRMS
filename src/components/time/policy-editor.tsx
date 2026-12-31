@@ -6,7 +6,7 @@ import { savePolicy } from "@/app/actions/time-policy";
 import { DEFAULT_POLICY, type Per, type PolicyConfig, type WorkRule } from "@/lib/policy-config";
 import { toast } from "@/components/toast";
 
-export type PolicyDraft = { id: number | null; name: string; description: string; config: PolicyConfig };
+export type PolicyDraft = { id: string | null; name: string; description: string; config: PolicyConfig };
 const STEPS = ["Basic information", "Bio-metric & web clock-in", "Remote punches", "WFH / On duty", "Regularization"];
 const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
 

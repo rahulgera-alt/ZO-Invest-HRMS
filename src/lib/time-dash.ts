@@ -1,39 +1,32 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { deptMap, getCoreState, getTimeLeaveState, locMap } from "@/lib/api-store";
 import { buildDays, type DayRow } from "@/lib/attendance";
 import { leaveBalances } from "@/lib/leave";
 import { getSettings } from "@/lib/settings";
 import { addDays, secs, todayIST } from "@/lib/dates";
 
-/** Admin "Time Attend" dashboards (Keka-style). Every number is derived from the same day rows the Me pages use. */
-
-export type Filters = { dept?: number; loc?: number };
-export type Person = { id: number; name: string; code: string; dept: string; loc: string };
+export type Filters = { dept?: string; loc?: string };
+export type Person = { id: string; name: string; code: string; dept: string; loc: string };
 
 export async function filterOptions() {
-  const db = await getDb();
-  const [depts, locs] = await Promise.all([
-    db.select({ id: t.departments.id, name: t.departments.name }).from(t.departments).orderBy(asc(t.departments.name)),
-    db.select({ id: t.locations.id, name: t.locations.name }).from(t.locations).orderBy(asc(t.locations.name)),
-  ]);
-  return { depts, locs };
+  const { departments, locations } = await getCoreState();
+  return {
+    depts: [...departments].sort((a, b) => a.name.localeCompare(b.name)).map((d) => ({ id: d.id, name: d.name })),
+    locs: [...locations].sort((a, b) => a.name.localeCompare(b.name)).map((l) => ({ id: l.id, name: l.name })),
+  };
 }
 
 export async function people(f: Filters): Promise<Person[]> {
-  const db = await getDb();
-  const conds = [ne(t.employees.status, "exited")];
-  if (f.dept) conds.push(eq(t.employees.departmentId, f.dept));
-  if (f.loc) conds.push(eq(t.employees.locationId, f.loc));
-  const rows = await db.select({ id: t.employees.id, name: t.employees.displayName, code: t.employees.code, dept: t.departments.name, loc: t.locations.name })
-    .from(t.employees).leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id)).leftJoin(t.locations, eq(t.employees.locationId, t.locations.id))
-    .where(and(...conds)).orderBy(asc(t.employees.displayName));
-  return rows.map((r) => ({ ...r, code: r.code ?? "", dept: r.dept ?? "—", loc: r.loc ?? "—" }));
+  const { employees, departments, locations } = await getCoreState();
+  const dm = deptMap(departments), lm = locMap(locations);
+  return employees
+    .filter((e) => e.status !== "exited" && (!f.dept || e.departmentId === f.dept) && (!f.loc || e.locationId === f.loc))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((e) => ({ id: e.id, name: e.displayName, code: e.code ?? "", dept: e.departmentId ? dm.get(e.departmentId)?.name ?? "—" : "—", loc: e.locationId ? lm.get(e.locationId)?.name ?? "—" : "—" }));
 }
 
-/** Day rows per person for a date range (oldest first). */
 export async function daysFor(ps: Person[], from: string, to: string) {
-  const out = new Map<number, DayRow[]>();
+  const out = new Map<string, DayRow[]>();
   await Promise.all(ps.map(async (p) => out.set(p.id, (await buildDays(p.id, from, to)).sort((a, b) => a.date.localeCompare(b.date)))));
   return out;
 }
@@ -45,7 +38,6 @@ export function shiftMinutes(s: { shiftStart: string; shiftEnd: string }) {
   return Math.round(((secs(s.shiftEnd) ?? 0) - (secs(s.shiftStart) ?? 0)) / 60);
 }
 
-/** Range defaults to the last 7 days ending today; inputs are validated YYYY-MM-DD. */
 export function range(from?: string, to?: string, maxDays = 92) {
   const ok = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const today = todayIST();
@@ -53,7 +45,7 @@ export function range(from?: string, to?: string, maxDays = 92) {
   if (end > today) end = today;
   let start = ok(from) ? from! : addDays(end, -6);
   if (start > end) start = end;
-  if (addDays(start, maxDays) < end) start = addDays(end, -maxDays); // keep it quick
+  if (addDays(start, maxDays) < end) start = addDays(end, -maxDays);
   return { from: start, to: end };
 }
 
@@ -63,11 +55,10 @@ export function daysBetween(from: string, to: string) {
   return out;
 }
 
-/** Attendance stats for a range, plus the same stats for the equal period before it (for the change arrows). */
 export async function attendancePeriod(ps: Person[], from: string, to: string) {
   const settings = await getSettings();
   const shift = shiftMinutes(settings);
-  const calc = (days: Map<number, DayRow[]>) => {
+  const calc = (days: Map<string, DayRow[]>) => {
     let work = 0, worked = 0, hrsSum = 0, hrsN = 0, otSum = 0, otN = 0, missing = 0, late = 0;
     for (const rows of days.values()) for (const r of rows) {
       if (isWorkingDay(r)) { work++; if (WORKED.has(r.kind)) worked++; }
@@ -84,8 +75,7 @@ export async function attendancePeriod(ps: Person[], from: string, to: string) {
   return { days: cur, now: calc(cur), before: calc(prev), shift };
 }
 
-/** Per-day arrival buckets for the stacked chart. */
-export function arrivals(ps: Person[], days: Map<number, DayRow[]>, dates: string[]) {
+export function arrivals(ps: Person[], days: Map<string, DayRow[]>, dates: string[]) {
   return dates.map((d) => {
     const b = { date: d, onTime: 0, late: 0, wfh: 0, leave: 0, absent: 0, off: 0 };
     for (const p of ps) {
@@ -101,8 +91,7 @@ export function arrivals(ps: Person[], days: Map<number, DayRow[]>, dates: strin
   });
 }
 
-/** Today's buckets with the names behind each number (for "View Employees"). */
-export function todayBuckets(ps: Person[], days: Map<number, DayRow[]>, today: string) {
+export function todayBuckets(ps: Person[], days: Map<string, DayRow[]>, today: string) {
   const names = { onTime: [] as string[], late: [] as string[], notIn: [] as string[], wfh: [] as string[], onDuty: [] as string[], remote: [] as string[], off: [] as string[], leave: [] as string[] };
   for (const p of ps) {
     const r = days.get(p.id)?.find((x) => x.date === today);
@@ -118,22 +107,18 @@ export function todayBuckets(ps: Person[], days: Map<number, DayRow[]>, today: s
   return names;
 }
 
-/** Leave taken per person per type in a range: approved/recorded requests plus "Leave" days marked on the sheet. */
-export async function leaveInRange(ps: Person[], from: string, to: string, days: Map<number, DayRow[]>) {
-  const db = await getDb();
-  const ids = ps.map((p) => p.id);
-  const types = await db.select().from(t.leaveTypes).orderBy(asc(t.leaveTypes.sort));
-  const reqs = ids.length ? await db.select().from(t.leaveRequests)
-    .where(and(inArray(t.leaveRequests.employeeId, ids), inArray(t.leaveRequests.status, ["recorded", "approved"]), lte(t.leaveRequests.fromDate, to), gte(t.leaveRequests.toDate, from))) : [];
+export async function leaveInRange(ps: Person[], from: string, to: string, days: Map<string, DayRow[]>) {
+  const tl = await getTimeLeaveState();
+  const ids = new Set(ps.map((p) => p.id));
+  const types = [...tl.leaveTypes].sort((a, b) => a.sort - b.sort);
+  const reqs = tl.leaveRequests.filter((r) => ids.has(r.employeeId) && ["recorded", "approved"].includes(r.status) && r.fromDate <= to && r.toDate >= from);
   const earned = types.find((x) => x.deductsAbsence) ?? types[0];
-  /** entries: one per person-day on leave, with the type and portion (1 or 0.5). */
-  const entries: { emp: number; date: string; typeId: number; portion: number; backdated: boolean }[] = [];
+  const entries: { emp: string; date: string; typeId: string; portion: number; backdated: boolean }[] = [];
   const covered = new Set<string>();
   for (const r of reqs) for (const d of r.dates) {
     if (d.date < from || d.date > to) continue;
-    const portion = d.portion ?? 1;
     const created = r.createdAt.toISOString().slice(0, 10);
-    entries.push({ emp: r.employeeId, date: d.date, typeId: r.leaveTypeId, portion, backdated: created > d.date && !r.legacyId });
+    entries.push({ emp: r.employeeId, date: d.date, typeId: r.leaveTypeId, portion: d.portion ?? 1, backdated: created > d.date && !r.legacyId });
     covered.add(`${r.employeeId}|${d.date}`);
   }
   for (const [emp, rows] of days) for (const r of rows) {

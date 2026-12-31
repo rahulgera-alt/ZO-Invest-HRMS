@@ -6,7 +6,7 @@ import { addEmployee, type NewEmployee } from "@/app/actions/add-employee";
 import { toast } from "@/components/toast";
 import { fD } from "@/lib/fmt";
 
-type Opt = { id: number; name: string };
+type Opt = { id: string; name: string };
 export type AddLookups = {
   code: string; today: string; departments: Opt[]; locations: Opt[]; managers: Opt[];
   leavePlans: (Opt & { isDefault: boolean })[]; timePolicies: (Opt & { isDefault: boolean })[];
@@ -37,7 +37,7 @@ export function AddEmployeeWizard({ lk }: { lk: AddLookups }) {
     workCountry: "India", firstName: "", middleName: "", lastName: "", displayName: "", gender: "" as NewEmployee["gender"], dateOfBirth: "", nationality: "Indian",
     code: lk.code, email: "", phone: "", personalEmail: "",
     dateOfJoining: "", designation: "", secondaryTitle: "", timeType: "full_time", employmentType: "full_time",
-    departmentId: 0, locationId: lk.locations.length === 1 ? lk.locations[0].id : 0, managerId: null, dottedManagerId: null, probationDays: 90, noticeDays: lk.noticeDays.full_time,
+    departmentId: "", locationId: lk.locations.length === 1 ? lk.locations[0].id : "", managerId: null, dottedManagerId: null, probationDays: 90, noticeDays: lk.noticeDays.full_time,
     leavePlanId: def(lk.leavePlans), timePolicyId: def(lk.timePolicies), biometricId: "", role: "employee",
     payrollEnabled: true, ctc: null, ctcEffective: "", payFrequency: "monthly", taxRegime: "new", pfEligible: true, bonusInCtc: false,
   });
@@ -90,7 +90,7 @@ export function AddEmployeeWizard({ lk }: { lk: AddLookups }) {
   const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
   const sel = (k: "departmentId" | "locationId" | "managerId" | "dottedManagerId" | "leavePlanId" | "timePolicyId", xs: Opt[], none: string) => (
-    <select className="inp" id={`ae-${k}`} value={a[k] ?? ""} onChange={(e) => set(k, (Number(e.target.value) || (k === "departmentId" || k === "locationId" ? 0 : null)) as never)}>
+    <select className="inp" id={`ae-${k}`} value={a[k] ?? ""} onChange={(e) => set(k, (e.target.value || (k === "departmentId" || k === "locationId" ? "" : null)) as never)}>
       <option value="">{none}</option>{xs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
     </select>
   );

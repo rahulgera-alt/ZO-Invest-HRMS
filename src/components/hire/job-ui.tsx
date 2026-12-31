@@ -9,7 +9,7 @@ import { Modal } from "@/components/time/modal";
 import { AddCandidateButton } from "@/components/hire/hire-ui";
 
 type Patch = Parameters<typeof setJobState>[1];
-export type PoolRow = { id: number; name: string; sub: string; job: string };
+export type PoolRow = { id: string; name: string; sub: string; job: string };
 
 /** Small dropdown that closes on an outside click, Esc, or choosing an item. */
 export function Drop({ label, btn, cls, children, disabled, left }: { label: string; btn: React.ReactNode; cls: string; children: React.ReactNode; disabled?: boolean; left?: boolean }) {
@@ -31,7 +31,7 @@ export function Drop({ label, btn, cls, children, disabled, left }: { label: str
 }
 export const Caret = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="m6 9 6 6 6-6" /></svg>;
 
-function useJobState(id: number) {
+function useJobState(id: string) {
   const [busy, start] = useTransition();
   const router = useRouter();
   const go = (p: Patch) => start(async () => {
@@ -42,7 +42,7 @@ function useJobState(id: number) {
 }
 
 /** The coloured ONLINE / OFFLINE / CONFIDENTIAL pill beside the job title; HR can switch it. */
-export function VisibilityPill({ id, value, canEdit }: { id: number; value: string; canEdit: boolean }) {
+export function VisibilityPill({ id, value, canEdit }: { id: string; value: string; canEdit: boolean }) {
   const [busy, go] = useJobState(id);
   if (!canEdit) return <span className={`kj-vis ${value}`}>{VISIBILITY[value][0]}</span>;
   return (
@@ -53,7 +53,7 @@ export function VisibilityPill({ id, value, canEdit }: { id: number; value: stri
 }
 
 /** Eye and share icons for the public job page; they need the job to be Online. */
-export function CareerLinks({ id, online }: { id: number; online: boolean }) {
+export function CareerLinks({ id, online }: { id: string; online: boolean }) {
   const off = () => toast("Set the job to Online to open or share its career page.", "err");
   const share = async () => {
     if (!online) return off();
@@ -68,7 +68,7 @@ export function CareerLinks({ id, online }: { id: number; online: boolean }) {
 }
 
 /** The ••• menu: edit, priority, job status, activity. */
-export function JobMore({ id, status, priority }: { id: number; status: string; priority: boolean }) {
+export function JobMore({ id, status, priority }: { id: string; status: string; priority: boolean }) {
   const [busy, go] = useJobState(id);
   return (
     <Drop label="More job actions" cls="kj-more" disabled={busy} btn={<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>}>
@@ -82,8 +82,8 @@ export function JobMore({ id, status, priority }: { id: number; status: string; 
   );
 }
 
-function PoolModal({ jobId, pool, open, onClose }: { jobId: number; pool: PoolRow[]; open: boolean; onClose: () => void }) {
-  const [sel, setSel] = useState<number[]>([]);
+function PoolModal({ jobId, pool, open, onClose }: { jobId: string; pool: PoolRow[]; open: boolean; onClose: () => void }) {
+  const [sel, setSel] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [busy, start] = useTransition();
   const router = useRouter();
@@ -105,7 +105,7 @@ function PoolModal({ jobId, pool, open, onClose }: { jobId: number; pool: PoolRo
 }
 
 /** + Add Candidate with its arrow menu; `empty` also shows Import from talent pool as its own button (Keka's empty stage). */
-export function AddSplit({ jobId, sources, pool, empty }: { jobId: number; sources: string[]; pool: PoolRow[]; empty?: boolean }) {
+export function AddSplit({ jobId, sources, pool, empty }: { jobId: string; sources: string[]; pool: PoolRow[]; empty?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -125,7 +125,7 @@ export function CandidateScope({ all, mine, isMine }: { all: string; mine: strin
   );
 }
 
-export function PublishOptions({ id, visibility, internal, canEdit }: { id: number; visibility: string; internal: boolean; canEdit: boolean }) {
+export function PublishOptions({ id, visibility, internal, canEdit }: { id: string; visibility: string; internal: boolean; canEdit: boolean }) {
   const [busy, go] = useJobState(id);
   const conf = visibility === "confidential";
   return (
@@ -136,13 +136,13 @@ export function PublishOptions({ id, visibility, internal, canEdit }: { id: numb
   );
 }
 
-export type ArchRow = { id: number; name: string; email: string; phone: string; job: string; reason: string; at: string; pool: boolean };
+export type ArchRow = { id: string; name: string; email: string; phone: string; job: string; reason: string; at: string; pool: boolean };
 /** Archived candidates with bulk Rollback. */
 export function ArchivedList({ rows }: { rows: ArchRow[] }) {
-  const [sel, setSel] = useState<number[]>([]);
+  const [sel, setSel] = useState<string[]>([]);
   const [busy, start] = useTransition();
   const router = useRouter();
-  const back = (ids: number[]) => start(async () => {
+  const back = (ids: string[]) => start(async () => {
     try { const r = await bulkRestore(ids); toast(r.error ?? r.ok ?? "Done", r.error ? "err" : "ok"); if (!r.error) { setSel([]); router.refresh(); } }
     catch { toast("Something went wrong. Try again.", "err"); }
   });

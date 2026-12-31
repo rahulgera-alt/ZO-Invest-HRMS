@@ -1,51 +1,35 @@
 import "server-only";
-import { and, asc, eq, ilike, ne, or, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { deptMap, empMap, getCoreState, locMap } from "@/lib/api-store";
+import type * as T from "@/lib/types";
 import type { Viewer } from "@/lib/auth/current";
 
-/**
- * Field visibility, decided in one place:
- * - Everyone signed in: directory card (name, code, title, department, location, manager, work email, DOJ).
- * - Self, their manager, HR/admin: also phone, personal email, birthday, employment type.
- * - HR/admin: also exited employees, role and import metadata.
- */
 export type PersonCard = {
-  id: number; code: string; name: string; firstName: string; lastName: string; email: string | null;
-  designation: string | null; department: string | null; departmentId: number | null;
-  location: string | null; locationId: number | null; managerId: number | null; managerName: string | null;
-  status: t.Employee["status"]; dateOfJoining: string | null;
+  id: string; code: string; name: string; firstName: string; lastName: string; email: string | null;
+  designation: string | null; department: string | null; departmentId: string | null;
+  location: string | null; locationId: string | null; managerId: string | null; managerName: string | null;
+  status: T.Employee["status"]; dateOfJoining: string | null;
 };
 export type PersonPrivate = PersonCard & {
   phone: string | null; personalEmail: string | null; dateOfBirth: string | null; gender: string | null;
-  employmentType: t.Employee["employmentType"]; exitDate: string | null;
+  employmentType: T.Employee["employmentType"]; exitDate: string | null;
 };
-export type PersonFull = PersonPrivate & { role: t.Employee["role"]; canSeePrivate: true };
+export type PersonFull = PersonPrivate & { role: T.Employee["role"]; canSeePrivate: true };
 
-const mgr = alias(t.employees, "mgr");
-
-function baseSelect() {
-  return {
-    id: t.employees.id, code: t.employees.code, name: t.employees.displayName,
-    firstName: t.employees.firstName, lastName: t.employees.lastName, email: t.employees.email,
-    designation: t.employees.designation, department: t.departments.name, departmentId: t.employees.departmentId,
-    location: t.locations.name, locationId: t.employees.locationId, managerId: t.employees.managerId,
-    managerName: mgr.displayName, status: t.employees.status, dateOfJoining: t.employees.dateOfJoining,
-    phone: t.employees.phone, personalEmail: t.employees.personalEmail, dateOfBirth: t.employees.dateOfBirth,
-    gender: t.employees.gender, employmentType: t.employees.employmentType, exitDate: t.employees.exitDate,
-    role: t.employees.role,
-  };
-}
-
-function canSeePrivate(v: Viewer, p: { id: number; managerId: number | null }) {
+function canSeePrivate(v: Viewer, p: { id: string; managerId: string | null }) {
   return v.isPeopleAdmin || v.id === p.id || p.managerId === v.id;
 }
 
-function shape(v: Viewer, r: Row): PersonCard | PersonPrivate | PersonFull {
+function shape(v: Viewer, r: T.Employee, dm: Map<string, T.Department>, lm: Map<string, T.Location>, em: Map<string, T.Employee>): PersonCard | PersonPrivate | PersonFull {
   const card: PersonCard = {
-    id: r.id, code: r.code, name: r.name, firstName: r.firstName, lastName: r.lastName, email: r.email,
-    designation: r.designation, department: r.department, departmentId: r.departmentId, location: r.location,
-    locationId: r.locationId, managerId: r.managerId, managerName: r.managerName, status: r.status,
+    id: r.id, code: r.code, name: r.displayName, firstName: r.firstName, lastName: r.lastName, email: r.email,
+    designation: r.designation,
+    department: r.departmentId ? dm.get(r.departmentId)?.name ?? null : null,
+    departmentId: r.departmentId,
+    location: r.locationId ? lm.get(r.locationId)?.name ?? null : null,
+    locationId: r.locationId,
+    managerId: r.managerId,
+    managerName: r.managerId ? em.get(r.managerId)?.displayName ?? null : null,
+    status: r.status,
     dateOfJoining: r.dateOfJoining,
   };
   if (!canSeePrivate(v, r)) return card;
@@ -55,60 +39,50 @@ function shape(v: Viewer, r: Row): PersonCard | PersonPrivate | PersonFull {
   };
   return v.isPeopleAdmin ? { ...priv, role: r.role, canSeePrivate: true } : priv;
 }
-async function rows(where?: SQL) {
-  const db = await getDb();
-  return db.select(baseSelect()).from(t.employees)
-    .leftJoin(t.departments, eq(t.employees.departmentId, t.departments.id))
-    .leftJoin(t.locations, eq(t.employees.locationId, t.locations.id))
-    .leftJoin(mgr, eq(t.employees.managerId, mgr.id))
-    .where(where)
-    .orderBy(asc(t.employees.displayName));
-}
-type Row = Awaited<ReturnType<typeof rows>>[number];
 
-export type PeopleFilter = { q?: string; departmentId?: number; locationId?: number; status?: string };
+export type PeopleFilter = { q?: string; departmentId?: string; locationId?: string; status?: string };
 
 export async function listPeople(v: Viewer, f: PeopleFilter = {}) {
-  const where: SQL[] = [];
-  if (!v.isPeopleAdmin || !f.status) where.push(ne(t.employees.status, "exited"));
-  if (v.isPeopleAdmin && f.status) where.push(eq(t.employees.status, f.status as t.Employee["status"]));
-  if (f.q) {
-    const like = `%${f.q.trim()}%`;
-    where.push(or(ilike(t.employees.displayName, like), ilike(t.employees.code, like), ilike(t.employees.email, like), ilike(t.employees.designation, like))!);
-  }
-  if (f.departmentId) where.push(eq(t.employees.departmentId, f.departmentId));
-  if (f.locationId) where.push(eq(t.employees.locationId, f.locationId));
-  const list = await rows(where.length ? and(...where) : undefined);
-  return list.map((r) => shape(v, r));
+  const { employees, departments, locations } = await getCoreState();
+  const dm = deptMap(departments), lm = locMap(locations), em = empMap(employees);
+  const q = f.q?.trim().toLowerCase() ?? "";
+  return employees
+    .filter((e) => (!v.isPeopleAdmin || !f.status ? e.status !== "exited" : e.status === f.status))
+    .filter((e) => !f.departmentId || e.departmentId === f.departmentId)
+    .filter((e) => !f.locationId || e.locationId === f.locationId)
+    .filter((e) => !q || [e.displayName, e.code, e.email, e.designation].some((x) => x?.toLowerCase().includes(q)))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((r) => shape(v, r, dm, lm, em));
 }
 
-export async function getPerson(v: Viewer, id: number) {
-  const [r] = await rows(eq(t.employees.id, id));
-  if (!r) return null;
-  if (r.status === "exited" && !v.isPeopleAdmin) return null;
-  return shape(v, r);
+export async function getPerson(v: Viewer, id: string) {
+  const { employees, departments, locations } = await getCoreState();
+  const r = employees.find((e) => e.id === id);
+  if (!r || (r.status === "exited" && !v.isPeopleAdmin)) return null;
+  return shape(v, r, deptMap(departments), locMap(locations), empMap(employees));
 }
 
-export async function directReports(v: Viewer, managerId: number) {
-  const list = await rows(and(eq(t.employees.managerId, managerId), ne(t.employees.status, "exited")));
-  return list.map((r) => shape(v, r));
+export async function directReports(v: Viewer, managerId: string) {
+  const { employees, departments, locations } = await getCoreState();
+  const dm = deptMap(departments), lm = locMap(locations), em = empMap(employees);
+  return employees
+    .filter((e) => e.managerId === managerId && e.status !== "exited")
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((r) => shape(v, r, dm, lm, em));
 }
 
 export async function lookups() {
-  const db = await getDb();
-  const [departments, locations, managers] = await Promise.all([
-    db.select().from(t.departments).orderBy(asc(t.departments.name)),
-    db.select().from(t.locations).orderBy(asc(t.locations.name)),
-    db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName)),
-  ]);
-  return { departments, locations, managers };
+  const { employees, departments, locations } = await getCoreState();
+  return {
+    departments: [...departments].sort((a, b) => a.name.localeCompare(b.name)),
+    locations: [...locations].sort((a, b) => a.name.localeCompare(b.name)),
+    managers: employees.filter((e) => e.status !== "exited").sort((a, b) => a.displayName.localeCompare(b.displayName)).map((e) => ({ id: e.id, name: e.displayName })),
+  };
 }
 
-/** Birthdays, work anniversaries and new joiners for the home page (next 30 days). */
 export async function celebrations() {
-  const db = await getDb();
-  const rows = await db.select({ id: t.employees.id, name: t.employees.displayName, dob: t.employees.dateOfBirth, doj: t.employees.dateOfJoining })
-    .from(t.employees).where(ne(t.employees.status, "exited"));
+  const { employees } = await getCoreState();
+  const rows = employees.filter((e) => e.status !== "exited").map((e) => ({ id: e.id, name: e.displayName, dob: e.dateOfBirth, doj: e.dateOfJoining }));
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
   today.setHours(0, 0, 0, 0);
   const inDays = (iso: string) => {
@@ -127,8 +101,8 @@ export async function celebrations() {
 }
 
 export async function headcount() {
-  const db = await getDb();
-  const rows = await db.select({ status: t.employees.status, n: sql<number>`count(*)::int` }).from(t.employees).groupBy(t.employees.status);
-  const by = Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])) as Record<string, number>;
+  const { employees } = await getCoreState();
+  const by: Record<string, number> = {};
+  for (const e of employees) by[e.status] = (by[e.status] ?? 0) + 1;
   return { active: (by.active || 0) + (by.probation || 0) + (by.notice || 0) + (by.onboarding || 0), by };
 }

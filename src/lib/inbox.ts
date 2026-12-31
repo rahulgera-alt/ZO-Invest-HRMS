@@ -1,47 +1,35 @@
 import "server-only";
-import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { getDb, t } from "@/db";
+import { backendJson } from "@/lib/backend";
+import { empMap, getCoreState, getInboxState } from "@/lib/api-store";
 import type { Viewer } from "@/lib/auth/current";
 
-/** Items this viewer may act on: assigned to them, or to a role they hold (admins also cover HR). */
-export function inboxScope(v: Viewer): SQL {
-  const roles: ("hr" | "admin" | "employee")[] = v.role === "admin" ? ["admin", "hr"] : v.role === "hr" ? ["hr"] : [];
-  return roles.length
-    ? or(eq(t.inboxItems.assigneeId, v.id), inArray(t.inboxItems.assigneeRole, roles))!
-    : eq(t.inboxItems.assigneeId, v.id);
+function inScope(v: Viewer, it: { assigneeId: string | null; assigneeRole: string | null }) {
+  const roles = v.role === "admin" ? ["admin", "hr"] : v.role === "hr" ? ["hr"] : [];
+  return it.assigneeId === v.id || (it.assigneeRole != null && roles.includes(it.assigneeRole));
 }
 
-const subj = alias(t.employees, "subj");
-const closer = alias(t.employees, "closer");
-
 export async function listInbox(v: Viewer, status: "pending" | "closed") {
-  const db = await getDb();
-  const statusWhere = status === "pending" ? eq(t.inboxItems.status, "pending") : inArray(t.inboxItems.status, ["done", "dismissed"]);
-  return db.select({
-    id: t.inboxItems.id, kind: t.inboxItems.kind, title: t.inboxItems.title, body: t.inboxItems.body,
-    link: t.inboxItems.link, status: t.inboxItems.status, createdAt: t.inboxItems.createdAt, closedAt: t.inboxItems.closedAt,
-    closeNote: t.inboxItems.closeNote, dedupeKey: t.inboxItems.dedupeKey, subjectId: t.inboxItems.subjectId, subjectName: subj.displayName, closedBy: closer.displayName,
-  }).from(t.inboxItems)
-    .leftJoin(subj, eq(t.inboxItems.subjectId, subj.id))
-    .leftJoin(closer, eq(t.inboxItems.closedById, closer.id))
-    .where(and(inboxScope(v), statusWhere))
-    .orderBy(desc(t.inboxItems.createdAt))
-    .limit(200);
+  const [{ inboxItems }, { employees }] = await Promise.all([getInboxState(), getCoreState()]);
+  const em = empMap(employees);
+  return inboxItems
+    .filter((it) => inScope(v, it) && (status === "pending" ? it.status === "pending" : it.status !== "pending"))
+    .slice(0, 200)
+    .map((it) => ({
+      id: it.id, kind: it.kind, title: it.title, body: it.body, link: it.link, status: it.status,
+      createdAt: it.createdAt, closedAt: it.closedAt, closeNote: it.closeNote, dedupeKey: it.dedupeKey,
+      subjectId: it.subjectId,
+      subjectName: it.subjectId ? em.get(it.subjectId)?.displayName ?? null : null,
+      closedBy: it.closedById ? em.get(it.closedById)?.displayName ?? it.closedById : null,
+    }));
 }
 
 export async function pendingCount(v: Viewer) {
-  const db = await getDb();
-  const rows = await db.select({ id: t.inboxItems.id }).from(t.inboxItems).where(and(inboxScope(v), eq(t.inboxItems.status, "pending")));
-  return rows.length;
+  const { inboxItems } = await getInboxState();
+  return inboxItems.filter((it) => inScope(v, it) && it.status === "pending").length;
 }
 
-/** Close an open task automatically when the underlying data is fixed (e.g. email added). */
-export async function autoClose(dedupeKey: string, byId: number, note: string) {
-  const db = await getDb();
-  await db.update(t.inboxItems)
-    .set({ status: "done", closedAt: new Date(), closedById: byId, closeNote: note })
-    .where(and(eq(t.inboxItems.dedupeKey, dedupeKey), eq(t.inboxItems.status, "pending")));
+export async function autoClose(dedupeKey: string, _byId: string, note: string) {
+  await backendJson("POST", "/api/hrms/inbox/close-key", { dedupeKey, status: "done", note });
 }
 
 export function kindLabel(kind: string) {

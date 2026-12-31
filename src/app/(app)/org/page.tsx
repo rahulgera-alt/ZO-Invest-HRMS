@@ -13,7 +13,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   const admin = v.isPeopleAdmin && !(await isPreviewing(v));
   const sp = await searchParams;
   const [people, lk] = await Promise.all([
-    listPeople(v, { q: sp.q, departmentId: Number(sp.dept) || undefined, locationId: Number(sp.loc) || undefined, status: sp.status }),
+    listPeople(v, { q: sp.q, departmentId: sp.dept || undefined, locationId: sp.loc || undefined, status: sp.status }),
     lookups(),
   ]);
   const exportQs = new URLSearchParams(Object.entries(sp).filter(([, x]) => x) as [string, string][]).toString();

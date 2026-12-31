@@ -22,7 +22,7 @@ export default async function TimeDashboard({ searchParams }: { searchParams: Pr
   await requirePeopleAdmin();
   const sp = await searchParams;
   const tab = TABS.some((x) => x.key === sp.tab) ? sp.tab! : "attendance";
-  const f: Filters = { dept: Number(sp.dept) || undefined, loc: Number(sp.loc) || undefined };
+  const f: Filters = { dept: sp.dept || undefined, loc: sp.loc || undefined };
   const unit = sp.unit === "pct" ? "pct" : "count";
   const { from, to } = range(sp.from, sp.to);
   const [opts, ps] = await Promise.all([filterOptions(), people(f)]);
@@ -99,8 +99,8 @@ async function LeaveSummary({ ps, opts, from, to, unit, href }: Ctx & { unit: "c
   ]);
   const typeOf = new Map(lt.types.map((x) => [x.id, x]));
   const nameOf = new Map(ps.map((p) => [p.id, p.name]));
-  const who = (pred: (typeId: number) => boolean) => [...new Set(lt.entries.filter((e) => pred(e.typeId)).map((e) => nameOf.get(e.emp)!))];
-  const isSick = (id: number) => /sick/i.test(typeOf.get(id)?.name ?? "") || typeOf.get(id)?.code === "SL";
+  const who = (pred: (typeId: string) => boolean) => [...new Set(lt.entries.filter((e) => pred(e.typeId)).map((e) => nameOf.get(e.emp)!))];
+  const isSick = (id: string) => /sick/i.test(typeOf.get(id)?.name ?? "") || typeOf.get(id)?.code === "SL";
   const paid = who((id) => !!typeOf.get(id)?.paid && !isSick(id));
   const unpaid = who((id) => !typeOf.get(id)?.paid);
   const sick = who(isSick);

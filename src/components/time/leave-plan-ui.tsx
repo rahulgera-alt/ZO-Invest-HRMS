@@ -10,7 +10,7 @@ import { Modal } from "./modal";
 import { Check } from "./policy-editor";
 import { Bin, Pencil } from "./policy-ui";
 
-type Res = { ok?: string; error?: string; id?: number };
+type Res = { ok?: string; error?: string; id?: string };
 /** Runs a server action, shows its message, and calls `after` only when it worked. */
 function useRun() {
   const [busy, start] = useTransition();
@@ -24,7 +24,7 @@ function useRun() {
   return [busy, run] as const;
 }
 
-function PlanForm({ plan, onClose }: { plan: { id: number | null; name: string; description: string }; onClose: () => void }) {
+function PlanForm({ plan, onClose }: { plan: { id: string | null; name: string; description: string }; onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState(plan.name);
   const [description, setDescription] = useState(plan.description);
@@ -47,7 +47,7 @@ export function AddLeavePlan() {
   return (<><button type="button" className="btn out" onClick={() => setOpen(true)}>+ Add leave plan</button>{open ? <PlanForm plan={{ id: null, name: "", description: "" }} onClose={() => setOpen(false)} /> : null}</>);
 }
 
-export function LeavePlanTools({ plan, isDefault, count }: { plan: { id: number; name: string; description: string }; isDefault: boolean; count: number }) {
+export function LeavePlanTools({ plan, isDefault, count }: { plan: { id: string; name: string; description: string }; isDefault: boolean; count: number }) {
   const router = useRouter();
   const [dlg, setDlg] = useState<"edit" | "del" | "def" | null>(null);
   const [busy, run] = useRun();
@@ -72,7 +72,7 @@ export function LeavePlanTools({ plan, isDefault, count }: { plan: { id: number;
 }
 
 export type PlanTypeRow = {
-  id: number; name: string; code: string; kind: string; active: boolean; configured: boolean; accrual: Accrual; quota: number; deductsAbsence: boolean; sandwich: boolean;
+  id: string; name: string; code: string; kind: string; active: boolean; configured: boolean; accrual: Accrual; quota: number; deductsAbsence: boolean; sandwich: boolean;
   allowHalfDay: boolean; allowNegative: boolean; requiresApproval: boolean; yearEnd: YearEnd; yearEndCap: number | null;
 };
 
@@ -130,14 +130,14 @@ function Setup({ row, people, onClose }: { row: PlanTypeRow; people: number; onC
 }
 
 /** Configuration tab: the leave types in a plan with quota and year-end rule. */
-export function PlanTypes({ planId, rows, available, people }: { planId: number; rows: PlanTypeRow[]; available: { id: number; name: string; code: string }[]; people: number }) {
+export function PlanTypes({ planId, rows, available, people }: { planId: string; rows: PlanTypeRow[]; available: { id: string; name: string; code: string }[]; people: number }) {
   const [dlg, setDlg] = useState<{ kind: "add" } | { kind: "set" | "del"; row: PlanTypeRow } | null>(null);
-  const [pick, setPick] = useState(0);
+  const [pick, setPick] = useState("");
   const [busy, run] = useRun();
   const close = () => setDlg(null);
   return (
     <>
-      <div className="lp-bar"><button type="button" className="btn pri sm" onClick={() => { setPick(0); setDlg({ kind: "add" }); }}>+ Add leave type</button></div>
+      <div className="lp-bar"><button type="button" className="btn pri sm" onClick={() => { setPick(""); setDlg({ kind: "add" }); }}>+ Add leave type</button></div>
       {rows.length ? (
         <div className="scroll-x" style={{ marginTop: 0 }}>
           <table className="grid ta-table">
@@ -157,7 +157,7 @@ export function PlanTypes({ planId, rows, available, people }: { planId: number;
       {dlg?.kind === "set" ? <Setup row={dlg.row} people={people} onClose={close} /> : null}
       <Modal open={dlg?.kind === "add"} onClose={close} title="Add leave type">
         <div className="modal-b regf">{available.length ? (
-          <div><label htmlFor="lp-t">Leave type</label><select id="lp-t" className="inp" value={pick} onChange={(e) => setPick(Number(e.target.value))}><option value={0} disabled>Choose a leave type</option>{available.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></div>
+          <div><label htmlFor="lp-t">Leave type</label><select id="lp-t" className="inp" value={pick} onChange={(e) => setPick(e.target.value)}><option value="" disabled>Choose a leave type</option>{available.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></div>
         ) : <div className="cur">Every leave type is already in this plan. Create a new one under Leave Types first.</div>}</div>
         <div className="drawer-f"><button type="button" className="btn out" onClick={close}>Cancel</button><button type="button" className="btn pri" disabled={busy || !pick} onClick={() => run(() => addPlanType(planId, pick), close)}>{busy ? "Adding…" : "Add"}</button></div>
       </Modal>
@@ -170,9 +170,9 @@ export function PlanTypes({ planId, rows, available, people }: { planId: number;
 }
 
 /** Employees tab button: move people onto this plan. */
-export function AssignPeople({ planId, planName, others }: { planId: number; planName: string; others: { id: number; name: string; code: string; plan: string }[] }) {
+export function AssignPeople({ planId, planName, others }: { planId: string; planName: string; others: { id: string; name: string; code: string; plan: string }[] }) {
   const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<number[]>([]);
+  const [sel, setSel] = useState<string[]>([]);
   const [busy, run] = useRun();
   const close = () => { setOpen(false); setSel([]); };
   return (
@@ -192,7 +192,7 @@ export function AssignPeople({ planId, planName, others }: { planId: number; pla
 }
 
 /** Year End Processing tab: review (and edit) what each person carries forward or gets encashed, then finalize. */
-export function YearEndReview({ planId, year, rows, waiting, ended, noDoj }: { planId: number; year: number; rows: YearEndRow[]; waiting: number; ended: boolean; noDoj: string[] }) {
+export function YearEndReview({ planId, year, rows, waiting, ended, noDoj }: { planId: string; year: number; rows: YearEndRow[]; waiting: number; ended: boolean; noDoj: string[] }) {
   const key = (r: YearEndRow) => `${r.employeeId}:${r.leaveTypeId}`;
   const [edits, setEdits] = useState<Record<string, { carried?: string; encashed?: string }>>({});
   const [ask, setAsk] = useState(false);

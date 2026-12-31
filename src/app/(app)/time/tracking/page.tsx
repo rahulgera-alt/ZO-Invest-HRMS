@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { asc, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { allPolicies } from "@/lib/time-policy";
 import { describeWork } from "@/lib/policy-config";
@@ -18,19 +17,17 @@ const Row = ({ on, label, lines = [] }: { on: boolean; label: string; lines?: st
   </div>
 );
 
-/** Keka "Time Tracking Policy": the list of policies and what the chosen one allows. */
 export default async function TrackingPolicies({ searchParams }: { searchParams: Promise<{ p?: string; tab?: string }> }) {
   await requirePeopleAdmin();
   const sp = await searchParams;
-  const db = await getDb();
-  const [all, staff] = await Promise.all([
-    allPolicies(),
-    db.select({ id: t.employees.id, name: t.employees.displayName, code: t.employees.code, title: t.employees.designation, pid: t.employees.timePolicyId })
-      .from(t.employees).where(ne(t.employees.status, "exited")).orderBy(asc(t.employees.displayName)),
-  ]);
+  const [all, core] = await Promise.all([allPolicies(), getCoreState()]);
+  const staff = core.employees
+    .filter((e) => e.status !== "exited")
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((e) => ({ id: e.id, name: e.displayName, code: e.code, title: e.designation, pid: e.timePolicyId }));
   const def = all.find((p) => p.isDefault);
-  const on = (id: number) => staff.filter((e) => (e.pid ?? def?.id) === id);
-  const cur = all.find((p) => p.id === Number(sp.p)) ?? def ?? all[0];
+  const on = (id: string) => staff.filter((e) => (e.pid ?? def?.id) === id);
+  const cur = all.find((p) => p.id === sp.p) ?? def ?? all[0];
   const tab = sp.tab === "employees" ? "employees" : "summary";
   const people = cur ? on(cur.id) : [];
   const c = cur?.config;

@@ -23,8 +23,8 @@ export type MenuDay = {
   isOff: boolean;
   isFuture: boolean;
   canLeave: boolean;
-  leave: { id: number; type: string; status: string } | null;
-  pending: { id: number; label: string }[];
+  leave: { id: string; type: string; status: string } | null;
+  pending: { id: string; label: string }[];
 };
 
 const TITLES: Record<Kind, string> = {
@@ -43,7 +43,7 @@ function Cur({ who, day }: { who: string; day: MenuDay }) {
   );
 }
 
-function RequestForm({ kind, day, employeeId, who, rules, onClose }: { rules: RequestRules; kind: Kind; day: MenuDay; employeeId: number; who: string; onClose: () => void }) {
+function RequestForm({ kind, day, employeeId, who, rules, onClose }: { rules: RequestRules; kind: Kind; day: MenuDay; employeeId: string; who: string; onClose: () => void }) {
   const [state, submit, pending] = useFormAction<ActState>(async (prev, fd) => {
     const r = await requestAttendance(prev, fd);
     if (r?.ok) { toast(r.ok); onClose(); }
@@ -105,7 +105,7 @@ function RequestForm({ kind, day, employeeId, who, rules, onClose }: { rules: Re
 }
 
 const TIMED = ["Present", "On Duty", "Cosec issue", "Leave - First Half", "Leave - Second Half"];
-function AdminRegForm({ day, employeeId, who, onClose }: { day: MenuDay; employeeId: number; who: string; onClose: () => void }) {
+function AdminRegForm({ day, employeeId, who, onClose }: { day: MenuDay; employeeId: string; who: string; onClose: () => void }) {
   const [state, action, pending] = useActionState<ActState, FormData>(async (prev, fd) => {
     const r = await adminRegularize(prev, fd);
     if (r?.ok) { toast(r.ok); onClose(); }
@@ -147,7 +147,7 @@ export function DayMenu({ day, employeeId, who, self, admin, rules, onHover, onL
   /** Inbox tasks: show Regularize and Request Leave as buttons, the rest stays in the ⋮ menu. */
   quick?: boolean;
   rules: RequestRules;
-  day: MenuDay; employeeId: number; who: string; self: boolean; admin: boolean; onHover?: (el: HTMLElement) => void; onLeave?: () => void;
+  day: MenuDay; employeeId: string; who: string; self: boolean; admin: boolean; onHover?: (el: HTMLElement) => void; onLeave?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);

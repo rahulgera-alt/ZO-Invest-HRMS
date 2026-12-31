@@ -9,7 +9,7 @@ export function Avatar({ name, size }: { name: string; size?: "sm" | "lg" | "xl"
   return <span className={`avatar ${size ?? ""}`} aria-hidden>{initials(name)}</span>;
 }
 
-export function PersonLink({ id, name, sub }: { id: number; name: string; sub?: string | null }) {
+export function PersonLink({ id, name, sub }: { id: string; name: string; sub?: string | null }) {
   return (
     <Link href={`/people/${id}`} className="person">
       <Avatar name={name} size="sm" />

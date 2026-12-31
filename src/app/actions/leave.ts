@@ -1,8 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, t } from "@/db";
+import { backendJson } from "@/lib/backend";
+import { getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { approverFor, canDecide } from "@/lib/access";
 import { audit } from "@/lib/audit";
@@ -15,8 +15,8 @@ import { addDays, fmtDay, todayIST } from "@/lib/dates";
 export type LeaveState = { ok?: string; error?: string; detail?: string } | undefined;
 
 const Apply = z.object({
-  employeeId: z.coerce.number().int().positive(),
-  leaveTypeId: z.coerce.number().int().positive(),
+  employeeId: z.string().min(1),
+  leaveTypeId: z.string().min(1),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a start date"),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick an end date"),
   fromSession: z.enum(["First Half", "Second Half"]),
@@ -31,13 +31,14 @@ export async function applyLeave(_: LeaveState, fd: FormData): Promise<LeaveStat
   const a = p.data;
   if (a.employeeId !== v.id && !v.isPeopleAdmin) return { error: "You can only apply leave for yourself." };
 
-  const db = await getDb();
-  const [[emp], types, settings, hol] = await Promise.all([
-    db.select().from(t.employees).where(eq(t.employees.id, a.employeeId)),
+  const [{ employees }, types, settings, hol, tl] = await Promise.all([
+    getCoreState(),
     typesFor(a.employeeId),
     getSettings(),
     getHolidays(),
+    getTimeLeaveState(),
   ]);
+  const emp = employees.find((e) => e.id === a.employeeId);
   if (!emp || emp.status === "exited") return { error: "Employee not found." };
   const type = types.find((x) => x.id === a.leaveTypeId);
   if (!type) return { error: "That leave type isn't in this employee's leave plan." };
@@ -59,11 +60,9 @@ export async function applyLeave(_: LeaveState, fd: FormData): Promise<LeaveStat
   if (!type.allowHalfDay && dates.some((d) => d.portion === 0.5)) return { error: `${type.name} can't be taken as half days.` };
   const days = totalDays(dates);
 
-  // Overlap with another active request
-  const clash = await db.select().from(t.leaveRequests).where(and(
-    eq(t.leaveRequests.employeeId, emp.id), inArray(t.leaveRequests.status, ["recorded", "approved", "pending"]),
-    lte(t.leaveRequests.fromDate, a.to), gte(t.leaveRequests.toDate, a.from),
-  ));
+  const clash = tl.leaveRequests.filter(
+    (r) => r.employeeId === emp.id && ["recorded", "approved", "pending"].includes(r.status) && r.fromDate <= a.to && r.toDate >= a.from
+  );
   const wanted = new Set(dates.map((d) => d.date));
   const overlap = clash.flatMap((r) => r.dates.filter((d) => wanted.has(d.date) && d.portion > 0).map((d) => d.date));
   if (overlap.length) return { error: `Leave already exists on ${overlap.slice(0, 3).map((d) => fmtDay(d)).join(", ")}. Cancel it first.` };
@@ -77,21 +76,21 @@ export async function applyLeave(_: LeaveState, fd: FormData): Promise<LeaveStat
   }
 
   const status = type.requiresApproval ? "pending" : "recorded";
-  const [row] = await db.insert(t.leaveRequests).values({
-    employeeId: emp.id, leaveTypeId: type.id, fromDate: a.from, fromSession: a.fromSession, toDate: a.to, toSession: a.toSession,
-    days: String(days), dates, note: a.note, status, createdById: v.id,
-  }).returning();
+  const row = await backendJson<{ externalId: string }>("POST", "/api/hrms/leave/requests", {
+    employeeId: emp.id, leaveTypeId: type.id, fromDate: a.from, fromSessionLabel: a.fromSession, toDate: a.to, toSessionLabel: a.toSession,
+    numberOfDays: days, dates, note: a.note, status, createdById: v.id,
+  });
 
   const offs = dates.filter((d) => d.off && d.portion > 0).length;
   const range = a.from === a.to ? fmtDay(a.from) : `${fmtDay(a.from)} – ${fmtDay(a.to)}`;
   if (status === "pending") {
     const ap = await approverFor(emp.id);
-    await db.insert(t.inboxItems).values({
+    await backendJson("POST", "/api/hrms/inbox", {
       kind: "leave.approval", title: `${emp.displayName}: ${type.name}, ${range} (${days} day${days === 1 ? "" : "s"})`,
-      body: a.note, ...ap, subjectId: emp.id, link: `/inbox`, dedupeKey: `leave:${row.id}`,
+      body: a.note, ...ap, subjectId: emp.id, link: `/inbox`, dedupeKey: `leave:${row.externalId}`,
     });
   }
-  await audit({ actorId: v.id, actorLabel: v.name }, status === "pending" ? "LEAVE_REQUESTED" : "LEAVE_RECORDED", "leave", row.id,
+  await audit({ actorId: v.id, actorLabel: v.name }, status === "pending" ? "LEAVE_REQUESTED" : "LEAVE_RECORDED", "leave", row.externalId,
     `${emp.displayName}: ${type.name} ${range}, ${days} day(s)${offs ? ` incl. ${offs} weekly off/holiday` : ""}${v.id !== emp.id ? " (added by " + v.name + ")" : ""}`);
   revalidatePath("/", "layout");
   return status === "pending"
@@ -99,36 +98,36 @@ export async function applyLeave(_: LeaveState, fd: FormData): Promise<LeaveStat
     : { ok: "Your leave is recorded", detail: `${days} day(s), ${range}. Seek approval from your manager on mail as well.` };
 }
 
-const Cancel = z.object({ id: z.coerce.number().int().positive(), note: z.string().trim().min(3, "Add a reason for cancelling").max(500) });
+const Cancel = z.object({ id: z.string().min(1), note: z.string().trim().min(3, "Add a reason for cancelling").max(500) });
 
 export async function cancelLeave(_: LeaveState, fd: FormData): Promise<LeaveState> {
   const v = await requireViewer();
   const p = Cancel.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: p.error.issues[0]?.message };
-  const db = await getDb();
-  const [r] = await db.select().from(t.leaveRequests).where(eq(t.leaveRequests.id, p.data.id));
+  const { leaveRequests } = await getTimeLeaveState();
+  const r = leaveRequests.find((x) => x.id === p.data.id);
   if (!r) return { error: "Leave not found." };
   if (r.employeeId !== v.id && !v.isPeopleAdmin) return { error: "You can only cancel your own leave." };
   if (!["recorded", "approved", "pending"].includes(r.status)) return { error: "This leave is already closed." };
-  await db.update(t.leaveRequests).set({ status: "cancelled", cancelledById: v.id, cancelledAt: new Date(), cancelNote: p.data.note }).where(eq(t.leaveRequests.id, r.id));
+  await backendJson("PATCH", `/api/hrms/leave/requests/${encodeURIComponent(r.id)}`, { status: "cancelled", cancelNote: p.data.note });
   await autoClose(`leave:${r.id}`, v.id, "Cancelled by employee");
   await audit({ actorId: v.id, actorLabel: v.name }, "LEAVE_CANCELLED", "leave", r.id, `Cancelled leave ${r.fromDate} → ${r.toDate} (${r.days} day(s)): ${p.data.note}`);
   revalidatePath("/", "layout");
   return { ok: "Leave cancelled", detail: "The days are back in your balance." };
 }
 
-const Decide = z.object({ id: z.coerce.number().int().positive(), decision: z.enum(["approve", "reject"]), note: z.string().trim().max(500).optional() });
+const Decide = z.object({ id: z.string().min(1), decision: z.enum(["approve", "reject"]), note: z.string().trim().max(500).optional() });
 
 export async function decideLeave(fd: FormData): Promise<{ error?: string; ok?: string }> {
   const v = await requireViewer();
   const p = Decide.parse({ id: fd.get("id"), decision: fd.get("decision"), note: fd.get("note") || undefined });
-  const db = await getDb();
-  const [r] = await db.select().from(t.leaveRequests).where(eq(t.leaveRequests.id, p.id));
+  const { leaveRequests } = await getTimeLeaveState();
+  const r = leaveRequests.find((x) => x.id === p.id);
   if (!r || r.status !== "pending") return { error: "This request is no longer pending." };
   if (!(await canDecide(v, r.employeeId))) return { error: "You can't decide this request." };
   if (p.decision === "reject" && !p.note) return { error: "Add a reason when rejecting." };
   const status = p.decision === "approve" ? "approved" : "rejected";
-  await db.update(t.leaveRequests).set({ status, decidedById: v.id, decidedAt: new Date(), decisionNote: p.note ?? null }).where(eq(t.leaveRequests.id, r.id));
+  await backendJson("PATCH", `/api/hrms/leave/requests/${encodeURIComponent(r.id)}`, { status, decisionNote: p.note ?? undefined });
   await autoClose(`leave:${r.id}`, v.id, p.decision === "approve" ? "Approved" : `Rejected: ${p.note}`);
   await audit({ actorId: v.id, actorLabel: v.name }, status === "approved" ? "LEAVE_APPROVED" : "LEAVE_REJECTED", "leave", r.id, `${status} leave ${r.fromDate} → ${r.toDate}${p.note ? `: ${p.note}` : ""}`);
   revalidatePath("/", "layout");

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Modal } from "@/components/time/modal";
 
-export type QL = { id: number; title: string; kind: "link" | "form" | "file"; url: string | null };
+export type QL = { id: string; title: string; kind: "link" | "form" | "file"; url: string | null };
 
 /** Google Form share links → embeddable URL. */
 function embed(url: string) {

@@ -11,8 +11,8 @@ import { ARCHIVED, BGV_LABEL, HIRED, PREBOARDING, RECO, type HireSettings } from
 import { toast } from "@/components/toast";
 import { Modal } from "@/components/time/modal";
 
-type Res = { ok?: string; error?: string; id?: number };
-type Opt = { id: number; name: string };
+type Res = { ok?: string; error?: string; id?: string };
+type Opt = { id: string; name: string };
 function useRun() {
   const [busy, start] = useTransition();
   const run = (fn: () => Promise<Res>, after?: (r: Res) => void) => start(async () => {
@@ -30,17 +30,17 @@ const Foot = ({ onClose, busy, label, go, danger, off }: { onClose: () => void; 
 );
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(/[,\s₹]/g, "")));
-function Sel({ id, label, value, opts, onChange, empty = "Select", req }: { id: string; label: string; value: number | null; opts: Opt[]; onChange: (v: number | null) => void; empty?: string; req?: boolean }) {
-  return <div><label htmlFor={id}>{label}{req ? <span className="req"> *</span> : null}</label><select className="inp" id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}><option value="">{empty}</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>;
+function Sel({ id, label, value, opts, onChange, empty = "Select", req }: { id: string; label: string; value: string | null; opts: Opt[]; onChange: (v: string | null) => void; empty?: string; req?: boolean }) {
+  return <div><label htmlFor={id}>{label}{req ? <span className="req"> *</span> : null}</label><select className="inp" id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}><option value="">{empty}</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>;
 }
 
 /* ───────── Requisitions ───────── */
 
 export type ReqLookups = { departments: Opt[]; locations: Opt[]; people: Opt[] };
 
-export function RequisitionButton({ lk, me, label = "+ Raise requisition", autoOpen = false }: { lk: ReqLookups; me: number; label?: string; autoOpen?: boolean }) {
+export function RequisitionButton({ lk, me, label = "+ Raise requisition", autoOpen = false }: { lk: ReqLookups; me: string; label?: string; autoOpen?: boolean }) {
   const [open, setOpen] = useState(autoOpen);
-  const blank = { title: "", departmentId: null as number | null, locationId: (lk.locations[0]?.id ?? null) as number | null, employmentType: "full_time", openings: "1", budgetMin: "", budgetMax: "", dueDate: "", kind: "new" as "new" | "backfill", replacingId: null as number | null, justification: "", hiringManagerId: me as number | null };
+  const blank = { title: "", departmentId: null as string | null, locationId: (lk.locations[0]?.id ?? null) as string | null, employmentType: "full_time", openings: "1", budgetMin: "", budgetMax: "", dueDate: "", kind: "new" as "new" | "backfill", replacingId: null as string | null, justification: "", hiringManagerId: me as string | null };
   const [a, setA] = useState(blank);
   const [busy, run] = useRun();
   const router = useRouter();
@@ -69,7 +69,7 @@ export function RequisitionButton({ lk, me, label = "+ Raise requisition", autoO
   );
 }
 
-export function RequisitionDecision({ id, canClose, pending }: { id: number; canClose: boolean; pending: boolean }) {
+export function RequisitionDecision({ id, canClose, pending }: { id: string; canClose: boolean; pending: boolean }) {
   const [mode, setMode] = useState<"approve" | "reject" | null>(null);
   const [note, setNote] = useState("");
   const [busy, run] = useRun();
@@ -89,8 +89,8 @@ export function RequisitionDecision({ id, canClose, pending }: { id: number; can
 /* ───────── Job form (Job Info + Hiring Setup + Publish Options) ───────── */
 
 export type JobForm = {
-  id: number | null; requisitionId: number | null; title: string; departmentId: number | null; locationId: number | null; employmentType: string; openings: number; targetDate: string;
-  experience: string; salaryRange: string; description: string; stages: string[]; scorecard: string[]; hiringManagerId: number | null; recruiterId: number | null; team: number[];
+  id: string | null; requisitionId: string | null; title: string; departmentId: string | null; locationId: string | null; employmentType: string; openings: number; targetDate: string;
+  experience: string; salaryRange: string; description: string; stages: string[]; scorecard: string[]; hiringManagerId: string | null; recruiterId: string | null; team: string[];
   visibility: "online" | "offline" | "confidential"; internal: boolean;
 };
 
@@ -178,7 +178,7 @@ function CandFields({ sources, source, refer }: { sources?: string[]; source?: s
   );
 }
 
-export function AddCandidateButton({ jobId, sources, label = "+ Add Candidate" }: { jobId: number; sources: string[]; label?: string }) {
+export function AddCandidateButton({ jobId, sources, label = "+ Add Candidate" }: { jobId: string; sources: string[]; label?: string }) {
   const [open, setOpen] = useState(false);
   const [busy, run] = useRun();
   const router = useRouter();
@@ -196,13 +196,13 @@ export function AddCandidateButton({ jobId, sources, label = "+ Add Candidate" }
   );
 }
 
-export function ReferForm({ jobs }: { jobs: { id: number; title: string }[] }) {
+export function ReferForm({ jobs }: { jobs: { id: string; title: string }[] }) {
   const [busy, run] = useRun();
   const router = useRouter();
-  const [jobId, setJobId] = useState(jobs[0]?.id ?? 0);
+  const [jobId, setJobId] = useState(jobs[0]?.id ?? "");
   return (
     <form className="regf" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const fd = new FormData(form); fd.set("jobId", String(jobId)); run(() => referCandidate(fd), () => { form.reset(); router.refresh(); }); }}>
-      <div><label htmlFor="rf-j">Job <span className="req">*</span></label><select className="inp" id="rf-j" value={jobId} onChange={(e) => setJobId(Number(e.target.value))}>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</select></div>
+      <div><label htmlFor="rf-j">Job <span className="req">*</span></label><select className="inp" id="rf-j" value={jobId} onChange={(e) => setJobId(e.target.value)}>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</select></div>
       <CandFields refer />
       <div><label htmlFor="rf-w">Why are they a good fit?</label><textarea className="inp" id="rf-w" name="why" rows={3} maxLength={1000} /></div>
       <div><button type="submit" className="btn pri" disabled={busy || !jobs.length}>{busy ? "Sending…" : "Refer"}</button></div>
@@ -210,7 +210,7 @@ export function ReferForm({ jobs }: { jobs: { id: number; title: string }[] }) {
   );
 }
 
-export function CareerApplyForm({ jobId }: { jobId: number }) {
+export function CareerApplyForm({ jobId }: { jobId: string }) {
   const [busy, run] = useRun();
   const [sent, setSent] = useState(false);
   if (sent) return <div className="card empty" style={{ padding: 32 }}><h3>Thanks! Your application is in.</h3><p className="muted">We&apos;ll review it and get in touch by email.</p></div>;
@@ -226,7 +226,7 @@ export function CareerApplyForm({ jobId }: { jobId: number }) {
 
 /* ───────── Pipeline: stage moves, board, list ───────── */
 
-export function StageActions({ id, stage, flow, reasons, isAdmin, pool, archived }: { id: number; stage: string; flow: string[]; reasons: string[]; isAdmin: boolean; pool: boolean; archived: boolean }) {
+export function StageActions({ id, stage, flow, reasons, isAdmin, pool, archived }: { id: string; stage: string; flow: string[]; reasons: string[]; isAdmin: boolean; pool: boolean; archived: boolean }) {
   const [busy, run] = useRun();
   const router = useRouter();
   const [arch, setArch] = useState(false);
@@ -254,14 +254,14 @@ export function StageActions({ id, stage, flow, reasons, isAdmin, pool, archived
   );
 }
 
-export type BoardCard = { id: number; name: string; sub: string; stage: string; days: number; source: string; pool: boolean };
+export type BoardCard = { id: string; name: string; sub: string; stage: string; days: number; source: string; pool: boolean };
 
 /** Kanban: drag a card to another column to move the candidate. */
 export function Board({ cols, cards, isAdmin }: { cols: string[]; cards: BoardCard[]; isAdmin: boolean }) {
   const [busy, run] = useRun();
   const router = useRouter();
   const [over, setOver] = useState<string | null>(null);
-  const drop = (stage: string, id: number) => {
+  const drop = (stage: string, id: string) => {
     const c = cards.find((x) => x.id === id);
     if (!c || c.stage === stage) return;
     if (stage === HIRED) { toast("Hire from Org > Onboarding > Preboarding with “Add as employee”.", "err"); return; }
@@ -276,7 +276,7 @@ export function Board({ cols, cards, isAdmin }: { cols: string[]; cards: BoardCa
         return (
           <section key={col} className={`hr-col ${over === col ? "over" : ""} ${col === ARCHIVED ? "arch" : col === HIRED ? "hired" : ""}`}
             onDragOver={(e) => { e.preventDefault(); setOver(col); }} onDragLeave={() => setOver(null)}
-            onDrop={(e) => { e.preventDefault(); setOver(null); drop(col, Number(e.dataTransfer.getData("text/plain"))); }} aria-label={`${col}, ${list.length} candidates`}>
+            onDrop={(e) => { e.preventDefault(); setOver(null); drop(col, e.dataTransfer.getData("text/plain")); }} aria-label={`${col}, ${list.length} candidates`}>
             <header><b>{col}</b><span>{list.length}</span></header>
             <div className="hr-col-b">
               {list.map((c) => (
@@ -296,11 +296,11 @@ export function Board({ cols, cards, isAdmin }: { cols: string[]; cards: BoardCa
   );
 }
 
-export type ListRow = { id: number; name: string; email: string; job: string; stage: string; source: string; since: string; pool: boolean; reason?: string | null };
+export type ListRow = { id: string; name: string; email: string; job: string; stage: string; source: string; since: string; pool: boolean; reason?: string | null };
 
 /** Table with bulk move / archive (Keka list view). */
 export function CandidateList({ rows, flow, reasons, showJob }: { rows: ListRow[]; flow?: string[]; reasons: string[]; showJob?: boolean }) {
-  const [sel, setSel] = useState<number[]>([]);
+  const [sel, setSel] = useState<string[]>([]);
   const [busy, run] = useRun();
   const router = useRouter();
   const [stage, setStage] = useState("");
@@ -340,9 +340,9 @@ export function CandidateList({ rows, flow, reasons, showJob }: { rows: ListRow[
 
 /* ───────── Interviews and scorecards ───────── */
 
-export function ScheduleButton({ applicationId, people, stage }: { applicationId: number; people: Opt[]; stage: string }) {
+export function ScheduleButton({ applicationId, people, stage }: { applicationId: string; people: Opt[]; stage: string }) {
   const [open, setOpen] = useState(false);
-  const [a, setA] = useState({ date: today(), time: "11:00", minutes: 45, mode: "video" as "video" | "in_person" | "phone", where: "", interviewerIds: [] as number[] });
+  const [a, setA] = useState({ date: today(), time: "11:00", minutes: 45, mode: "video" as "video" | "in_person" | "phone", where: "", interviewerIds: [] as string[] });
   const [busy, run] = useRun();
   const router = useRouter();
   return (
@@ -364,13 +364,13 @@ export function ScheduleButton({ applicationId, people, stage }: { applicationId
   );
 }
 
-export function CancelInterviewButton({ id }: { id: number }) {
+export function CancelInterviewButton({ id }: { id: string }) {
   const [busy, run] = useRun();
   const router = useRouter();
   return <button type="button" className="btn out sm" disabled={busy} onClick={() => { if (confirm("Cancel this interview? Interviewers will be told.")) run(() => cancelInterview(id), () => router.refresh()); }}>Cancel</button>;
 }
 
-export function ScorecardForm({ interviewId, criteria, existing, autoOpen }: { interviewId: number; criteria: string[]; existing?: { ratings: Record<string, number>; recommendation: string; notes: string | null } | null; autoOpen?: boolean }) {
+export function ScorecardForm({ interviewId, criteria, existing, autoOpen }: { interviewId: string; criteria: string[]; existing?: { ratings: Record<string, number>; recommendation: string; notes: string | null } | null; autoOpen?: boolean }) {
   const [open, setOpen] = useState(!!autoOpen);
   const [r, setR] = useState<Record<string, number>>(existing?.ratings ?? {});
   const [reco, setReco] = useState(existing?.recommendation ?? "");
@@ -397,7 +397,7 @@ export function ScorecardForm({ interviewId, criteria, existing, autoOpen }: { i
   );
 }
 
-export function CommentBox({ id }: { id: number }) {
+export function CommentBox({ id }: { id: string }) {
   const [text, setText] = useState("");
   const [busy, run] = useRun();
   const router = useRouter();
@@ -409,7 +409,7 @@ export function CommentBox({ id }: { id: number }) {
   );
 }
 
-export function TagsEditor({ id, tags }: { id: number; tags: string[] }) {
+export function TagsEditor({ id, tags }: { id: string; tags: string[] }) {
   const [v, setV] = useState(tags.join(", "));
   const [busy, run] = useRun();
   const router = useRouter();
@@ -447,7 +447,7 @@ export function HireSettingsForm({ s, section }: { s: HireSettings; section: Set
 /* ───────── Background verification (Org → Onboarding) ───────── */
 
 
-export function BgvButton({ candidateId, value, label = "Update" }: { candidateId: number; value: { status: string; agency?: string; note?: string } | null; label?: string }) {
+export function BgvButton({ candidateId, value, label = "Update" }: { candidateId: string; value: { status: string; agency?: string; note?: string } | null; label?: string }) {
   const [open, setOpen] = useState(false);
   const [a, setA] = useState({ status: value?.status ?? "in_progress", agency: value?.agency ?? "", note: value?.note ?? "" });
   const [busy, run] = useRun();

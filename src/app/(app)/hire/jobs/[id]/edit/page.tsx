@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
 import { requirePeopleAdmin } from "@/lib/auth/current";
 import { hireLookups } from "@/lib/hire";
 import { JobEditor } from "@/components/hire/hire-ui";
@@ -10,10 +9,9 @@ export const metadata = { title: "Hire · Edit job" };
 export default async function EditJob({ params }: { params: Promise<{ id: string }> }) {
   await requirePeopleAdmin();
   const { id } = await params;
-  const db = await getDb();
-  const [j] = await db.select().from(t.jobs).where(eq(t.jobs.id, Number(id)));
+  const [{ jobs }, lk] = await Promise.all([getLifecycleState(), hireLookups()]);
+  const j = jobs.find((x) => x.id === id);
   if (!j) notFound();
-  const lk = await hireLookups();
   return (
     <>
       <div className="ta-head"><h2>Edit {j.title} <span className="muted">{j.code}</span></h2></div>

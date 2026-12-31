@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { asc, eq, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { buildDays, KIND_LABEL, type DayKind } from "@/lib/attendance";
 import { daysInMonth, dowOf, DOW, monthEnd, monthLabel, monthStart, monthsBetween, todayIST, addDays, ymd } from "@/lib/dates";
@@ -19,9 +18,11 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
   const months = monthsBetween(addDays(today, -330), today).reverse();
   const sp = await searchParams;
   const m = sp.m && months.includes(sp.m) ? sp.m : months[0];
-  const db = await getDb();
-  const people = await db.select({ id: t.employees.id, name: t.employees.displayName, doj: t.employees.dateOfJoining }).from(t.employees)
-    .where(v.isPeopleAdmin ? ne(t.employees.status, "exited") : eq(t.employees.managerId, v.id)).orderBy(asc(t.employees.displayName));
+  const { employees } = await getCoreState();
+  const people = employees
+    .filter((e) => (v.isPeopleAdmin ? e.status !== "exited" : e.managerId === v.id))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((e) => ({ id: e.id, name: e.displayName, doj: e.dateOfJoining }));
   const end = monthEnd(m) > today ? today : monthEnd(m);
   const grid = await Promise.all(people.map(async (p) => {
     const start = p.doj && p.doj > monthStart(m) ? p.doj : monthStart(m);

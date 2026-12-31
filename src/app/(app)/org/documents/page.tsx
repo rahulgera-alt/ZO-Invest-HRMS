@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getContentState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { fD, plural } from "@/lib/fmt";
-import { kb } from "@/components/doc-viewer";
 
 export const metadata = { title: "Documents" };
 
@@ -14,14 +12,13 @@ function Folder() {
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ cat?: string; q?: string }> }) {
   const v = await requireViewer();
   const sp = await searchParams;
-  const db = await getDb();
-  const [docs, files, mine] = await Promise.all([
-    db.select().from(t.documents).where(eq(t.documents.active, 1)).orderBy(asc(t.documents.title)),
-    db.select({ id: t.files.id, size: t.files.size }).from(t.files),
-    db.select().from(t.documentAcks).where(eq(t.documentAcks.employeeId, v.id)),
-  ]);
-  const size = new Map(files.map((f) => [f.id, f.size]));
-  const acked = new Map(mine.map((a) => [a.documentId, a.at]));
+  const { documents } = await getContentState();
+  const docs = documents.filter((d) => d.active).sort((a, b) => a.title.localeCompare(b.title));
+  const acked = new Map<string, Date>();
+  for (const d of docs) {
+    const a = d.acks.find((x) => x.employeeId === v.id);
+    if (a) acked.set(d.id, a.at);
+  }
   const cats = [...new Set(docs.map((d) => d.category))].sort();
   const q = (sp.q ?? "").trim().toLowerCase();
   const count = (c: string) => docs.filter((d) => d.category === c).length;
@@ -59,7 +56,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                       <td className="od-d" title={d.description ?? ""}><span>{d.description}</span></td>
                       {q ? <td>{d.category}</td> : null}
                       <td>{d.requiresAck ? at ? <span className="pill Approved" data-tip={`On ${fD(at.toISOString().slice(0, 10))}`}>Acknowledged</span> : <span className="pill Pending">Required</span> : "No"}</td>
-                      <td>{size.has(d.fileId) ? kb(size.get(d.fileId)!) : "—"}</td>
+                      <td>—</td>
                       <td>{fD(d.updatedAt.toISOString().slice(0, 10))}</td>
                     </tr>
                   );

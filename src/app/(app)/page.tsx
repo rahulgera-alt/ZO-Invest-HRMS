@@ -62,7 +62,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     : ["No time entries logged yet"];
   const shift = `${t12(settings.shiftStart).replace(":00 ", " ")} – ${t12(settings.shiftEnd).replace(":00 ", " ")}`;
   const rings = lv.balances.filter((b) => b.type.active && b.type.code !== "CO").slice(0, 3);
-  const mapCel = <T extends { id: number; name: string; days: number }>(xs: T[], date: (x: T) => string | null, years?: (x: T) => number) =>
+  const mapCel = <T extends { id: string; name: string; days: number }>(xs: T[], date: (x: T) => string | null, years?: (x: T) => number) =>
     xs.map((x) => ({ id: x.id, name: x.name, days: x.days, date: date(x) ?? "", years: years?.(x) }));
 
   return (

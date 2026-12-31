@@ -1,5 +1,4 @@
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
 import { getViewer } from "@/lib/auth/current";
 import { canSeeApplication } from "@/lib/hire";
 import { MODE } from "@/lib/hire-rules";
@@ -7,23 +6,23 @@ import { MODE } from "@/lib/hire-rules";
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
-/** Calendar invite (.ics) for one interview: works with Google Calendar, Outlook and Apple Calendar. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const v = await getViewer();
   if (!v) return new Response("Sign in first.", { status: 401 });
-  const db = await getDb();
-  const [r] = await db.select({ iv: t.interviews, a: t.applications, j: t.jobs }).from(t.interviews)
-    .innerJoin(t.applications, eq(t.interviews.applicationId, t.applications.id)).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id))
-    .where(eq(t.interviews.id, Number((await params).id)));
-  if (!r || !(await canSeeApplication(v, r.a, r.j))) return new Response("Not found.", { status: 404 });
-  const end = new Date(r.iv.startsAt.getTime() + r.iv.minutes * 60000);
-  const name = `${r.a.firstName} ${r.a.lastName}`.trim();
+  const id = (await params).id.trim();
+  const { interviews, applications, jobs } = await getLifecycleState();
+  const iv = interviews.find((x) => x.id === id);
+  const a = iv ? applications.find((x) => x.id === iv.applicationId) : undefined;
+  const j = a ? jobs.find((x) => x.id === a.jobId) : undefined;
+  if (!iv || !a || !j || !(await canSeeApplication(v, a, j))) return new Response("Not found.", { status: 404 });
+  const end = new Date(iv.startsAt.getTime() + iv.minutes * 60000);
+  const name = `${a.firstName} ${a.lastName}`.trim();
   const ics = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ZOInvest HRMS//Hire//EN", "METHOD:PUBLISH", "BEGIN:VEVENT",
-    `UID:interview-${r.iv.id}@zoinvest-hrms`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(r.iv.startsAt)}`, `DTEND:${stamp(end)}`,
-    `SUMMARY:${esc(`${r.iv.stage}: ${name} (${r.j.title})`)}`,
-    `DESCRIPTION:${esc(`${MODE[r.iv.mode]} interview for ${r.j.title} (${r.j.code}).${r.iv.where ? `\n${r.iv.where}` : ""}\nFill the scorecard in Hire after the interview.`)}`,
-    r.iv.where ? `LOCATION:${esc(r.iv.where)}` : "", r.iv.status === "cancelled" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR",
+    `UID:interview-${iv.id}@zoinvest-hrms`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(iv.startsAt)}`, `DTEND:${stamp(end)}`,
+    `SUMMARY:${esc(`${iv.stage}: ${name} (${j.title})`)}`,
+    `DESCRIPTION:${esc(`${MODE[iv.mode]} interview for ${j.title} (${j.code}).${iv.where ? `\n${iv.where}` : ""}\nFill the scorecard in Hire after the interview.`)}`,
+    iv.where ? `LOCATION:${esc(iv.where)}` : "", iv.status === "cancelled" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR",
   ].filter(Boolean).join("\r\n");
-  return new Response(ics, { headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="interview-${r.iv.id}.ics"`, "Cache-Control": "private, no-store" } });
+  return new Response(ics, { headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="interview-${iv.id}.ics"`, "Cache-Control": "private, no-store" } });
 }

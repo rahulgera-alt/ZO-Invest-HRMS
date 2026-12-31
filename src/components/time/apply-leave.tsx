@@ -6,9 +6,9 @@ import { fD, MONL, n2, pad, plural } from "@/lib/fmt";
 import { I } from "@/components/icons";
 import { Modal } from "./modal";
 
-export type ApplyType = { id: number; name: string; available: number | null; allowHalfDay: boolean; sandwich: boolean; policy: string; pending: number; annualQuota: number | null };
+export type ApplyType = { id: string; name: string; available: number | null; allowHalfDay: boolean; sandwich: boolean; policy: string; pending: number; annualQuota: number | null };
 export type ApplyProps = {
-  employeeId: number;
+  employeeId: string;
   types: ApplyType[];
   holidays: { date: string; name: string }[];
   weeklyOffs: number[];
@@ -101,7 +101,7 @@ function CalPop({ which, ym, setYm, from, to, pick, p, hol, taken }: {
 function ApplyForm({ p, initial, onClose, onDone }: { p: ApplyProps; initial: string; onClose: () => void; onDone: (d: { ok: string; sum: string; pending: boolean }) => void }) {
   const [from, setFrom] = useState(initial);
   const [to, setTo] = useState(initial);
-  const [typeId, setTypeId] = useState<number | null>(p.types.length === 1 ? p.types[0].id : null);
+  const [typeId, setTypeId] = useState<string | null>(p.types.length === 1 ? p.types[0].id : null);
   const [mode, setMode] = useState<"full" | "custom">("full");
   const [fsx, setFs] = useState<Session>("First Half");
   const [tsx, setTs] = useState<Session>("Second Half");

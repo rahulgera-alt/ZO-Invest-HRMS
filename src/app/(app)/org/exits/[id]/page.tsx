@@ -1,8 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { isPreviewing } from "@/lib/target";
 import { listExits, tasksFor, workingDaysAfter } from "@/lib/exits";
@@ -20,21 +19,23 @@ const STAGES = [["under_review", "Under review"], ["in_progress", "Exit in progr
 
 export default async function ExitDetail({ params }: { params: Promise<{ id: string }> }) {
   const v = await requireViewer();
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-  const [row] = await listExits(eq(t.exits.id, id));
+  const id = (await params).id.trim();
+  if (!id) notFound();
+  const [row] = await listExits((x) => x.id === id);
   if (!row) notFound();
   const ro = await isPreviewing(v);
   const admin = v.isPeopleAdmin && !ro;
   const isMgr = row.managerId === v.id;
   if (!v.isPeopleAdmin && !isMgr) notFound();
   const { x } = row;
-  const db = await getDb();
-  const [tasks, log, msgs, tpl, people, [{ n: reportees }]] = await Promise.all([
-    tasksFor([x.id]), activityFor([`exit:${x.id}`]), v.isPeopleAdmin ? messagesFor(`exit:${x.id}`) : Promise.resolve([]), templates(),
-    db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(and(ne(t.employees.status, "exited"), ne(t.employees.id, x.employeeId))).orderBy(asc(t.employees.displayName)),
-    db.select({ n: t.employees.id }).from(t.employees).where(and(eq(t.employees.managerId, x.employeeId), ne(t.employees.status, "exited"))).then((r) => [{ n: r.length }]),
+  const [tasks, log, msgs, tpl, core] = await Promise.all([
+    tasksFor([x.id]), activityFor([`exit:${x.id}`]), v.isPeopleAdmin ? messagesFor(`exit:${x.id}`) : Promise.resolve([]), templates(), getCoreState(),
   ]);
+  const people = core.employees
+    .filter((e) => e.status !== "exited" && e.id !== x.employeeId)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((e) => ({ id: e.id, name: e.displayName }));
+  const reportees = core.employees.filter((e) => e.managerId === x.employeeId && e.status !== "exited").length;
   const today = todayIST();
   const at = STAGES.findIndex(([k]) => k === x.status);
   const [st, cls] = EXIT_STATUS[x.status];

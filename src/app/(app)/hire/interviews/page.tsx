@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { asc, desc, eq, gte } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { isHireAdmin, msNow } from "@/lib/hire";
 import { MODE, RECO } from "@/lib/hire-rules";
@@ -13,19 +12,33 @@ const DAY = 86400000;
 const iso = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const time = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
 
-/** Keka's Home › Interviews: my upcoming ones, feedback given and due, and a calendar of everything planned. */
 export default async function Interviews({ searchParams }: { searchParams: Promise<{ view?: string; d?: string }> }) {
   const v = await requireViewer();
   const sp = await searchParams;
   const admin = isHireAdmin(v);
-  const db = await getDb();
   const now = msNow();
-  const [rows, cards] = await Promise.all([
-    db.select({ iv: t.interviews, a: t.applications, j: t.jobs }).from(t.interviews).innerJoin(t.applications, eq(t.interviews.applicationId, t.applications.id)).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id)).orderBy(asc(t.interviews.startsAt)),
-    db.select({ s: t.scorecards, who: t.employees.displayName, a: t.applications, j: t.jobs.title }).from(t.scorecards).innerJoin(t.employees, eq(t.scorecards.interviewerId, t.employees.id)).innerJoin(t.applications, eq(t.scorecards.applicationId, t.applications.id)).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id))
-      .where(gte(t.scorecards.submittedAt, new Date(now - 7 * DAY))).orderBy(desc(t.scorecards.submittedAt)),
-  ]);
-  const given = new Set((await db.select({ iv: t.scorecards.interviewId, who: t.scorecards.interviewerId }).from(t.scorecards).where(eq(t.scorecards.interviewerId, v.id))).map((x) => x.iv));
+  const [lc, core] = await Promise.all([getLifecycleState(), getCoreState()]);
+  const em = empMap(core.employees);
+  const am = new Map(lc.applications.map((a) => [a.id, a]));
+  const jm = new Map(lc.jobs.map((j) => [j.id, j]));
+  const rows = lc.interviews
+    .map((iv) => {
+      const a = am.get(iv.applicationId);
+      const j = a ? jm.get(a.jobId) : undefined;
+      return a && j ? { iv, a, j } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .sort((p, q) => p.iv.startsAt.getTime() - q.iv.startsAt.getTime());
+  const cards = lc.scorecards
+    .filter((s) => s.submittedAt.getTime() >= now - 7 * DAY)
+    .map((s) => {
+      const a = am.get(s.applicationId);
+      const j = a ? jm.get(a.jobId) : undefined;
+      return a && j ? { s, who: em.get(s.interviewerId)?.displayName ?? "Interviewer", a, j: j.title } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .sort((p, q) => q.s.submittedAt.getTime() - p.s.submittedAt.getTime());
+  const given = new Set(lc.scorecards.filter((x) => x.interviewerId === v.id).map((x) => x.interviewId));
   type R = (typeof rows)[number];
   const mine = (r: R) => r.iv.interviewerIds.includes(v.id);
   const scope = admin ? rows : rows.filter(mine);

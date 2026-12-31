@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getTimeLeaveState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { resolveTarget } from "@/lib/target";
 import { monthlyConsumption } from "@/lib/leave";
@@ -25,15 +24,16 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   const v = await requireViewer();
   const sp = await searchParams;
   const { emp, self } = await resolveTarget(v, sp.emp);
-  const db = await getDb();
-  const [lv, monthly, attReqs] = await Promise.all([
+  const [lv, monthly, tl, core] = await Promise.all([
     leaveView(v, emp, { ledger: true }),
     monthlyConsumption(emp.id),
-    db.select().from(t.attendanceRequests).where(eq(t.attendanceRequests.employeeId, emp.id)).orderBy(desc(t.attendanceRequests.createdAt)).limit(100),
+    getTimeLeaveState(),
+    getCoreState(),
   ]);
+  const attReqs = tl.attendanceRequests.filter((a) => a.employeeId === emp.id).slice(0, 100);
   const { today, history, kekas, canApply } = lv;
-  const ids = [...new Set(history.flatMap(({ r }) => [r.createdById, r.decidedById, r.cancelledById]).concat(attReqs.map((a) => a.decidedById)).filter((x): x is number => !!x))];
-  const names = new Map((ids.length ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(inArray(t.employees.id, ids)) : []).map((x) => [x.id, x.name]));
+  const em = empMap(core.employees);
+  const names = new Map([...em.entries()].map(([id, e]) => [id, e.displayName]));
 
   const pend = history.filter(({ r }) => r.status === "pending").reverse();
   const past = [...history].filter(({ r }) => r.status !== "pending").sort((a, b) => b.r.fromDate.localeCompare(a.r.fromDate));
@@ -42,9 +42,8 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   const el = lv.balances.find((b) => b.type.accrual === "monthly_upfront");
   const elKeka = kekas.find((k) => k.accrual === "monthly_upfront");
 
-  // My Leave Stats: this year's taken leave by weekday and by leave type
   const year = today.slice(0, 4);
-  const taken = history.filter(({ r }) => (r.status === "recorded" || r.status === "approved"));
+  const taken = history.filter(({ r }) => r.status === "recorded" || r.status === "approved");
   const DOWS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const weekly = DOWS.map(() => 0);
   const byType = new Map<string, number>();
@@ -53,11 +52,9 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     weekly[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7] += d.portion;
     byType.set(type, (byType.get(type) ?? 0) + d.portion);
   }
-  // Absent days (and leave marked straight on attendance) are deducted from Earned Leave too — same as Monthly Stats.
   const covered = new Set(taken.flatMap(({ r }) => r.dates.map((d) => d.date)));
-  const attDays = await db.select({ date: t.attendanceDays.date, remark: t.attendanceDays.remark }).from(t.attendanceDays)
-    .where(and(eq(t.attendanceDays.employeeId, emp.id), gte(t.attendanceDays.date, `${year}-01-01`), lte(t.attendanceDays.date, `${year}-12-31`)));
-  for (const a of attDays) {
+  const allEmpAtt = tl.attendanceDays.filter((a) => a.employeeId === emp.id);
+  for (const a of allEmpAtt.filter((x) => x.date >= `${year}-01-01` && x.date <= `${year}-12-31`)) {
     const w = covered.has(a.date) ? 0 : remarkDeduction(a.remark);
     if (!w) continue;
     weekly[(new Date(`${a.date}T00:00:00Z`).getUTCDay() + 6) % 7] += w;
@@ -65,10 +62,8 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     byType.set(k, (byType.get(k) ?? 0) + w);
   }
 
-  // Leave History (Keka): HRMS/Sheet requests + leave/absent days marked straight on the monthly attendance sheets.
   const elName = el?.type.name ?? "Earned Leave";
-  const sheetDays = (await db.select({ date: t.attendanceDays.date, remark: t.attendanceDays.remark }).from(t.attendanceDays)
-    .where(eq(t.attendanceDays.employeeId, emp.id)))
+  const sheetDays = allEmpAtt
     .filter((a) => !covered.has(a.date) && remarkDeduction(a.remark) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const runs: { from: string; to: string; remark: string; days: number }[] = [];
@@ -82,13 +77,13 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     ...past.map(({ r, type }): HistRow => {
       const range = rangeOf(r.fromDate, r.toDate);
       const half = r.dates.find((d) => d.portion === 0.5);
-      const by = r.status === "cancelled" ? names.get(r.cancelledById ?? 0) : r.decidedById ? names.get(r.decidedById) : null;
+      const by = r.status === "cancelled" ? (r.cancelledById ? names.get(r.cancelledById) : null) : r.decidedById ? names.get(r.decidedById) : null;
       return {
         key: `r${r.id}`, from: r.fromDate, range, days: `${plural(Number(r.days), "Day")}${half ? ` · ${half.half}` : ""}`,
-        type, sub: `${r.status === "recorded" ? "Applied" : "Requested"} on ${day(r.createdAt)}${r.legacyId ? " · from Sheet" : ""}`,
+        type, sub: `${r.status === "recorded" ? "Applied" : "Requested"} on ${day(r.createdAt)}`,
         status: PILL[r.status] ?? r.status, pill: PILL[r.status] ?? r.status,
         statusBy: by ? `by ${by}` : r.status === "recorded" ? "applied in HRMS" : null,
-        requestedBy: names.get(r.createdById ?? 0) ?? emp.displayName,
+        requestedBy: (r.createdById ? names.get(r.createdById) : null) ?? emp.displayName,
         actionOn: r.status === "cancelled" ? day(r.cancelledAt) : r.decidedAt ? day(r.decidedAt) : "—",
         note: r.note ?? "", reason: r.status === "cancelled" ? r.cancelNote ?? "" : r.decisionNote ?? "",
         cancel: canApply && (r.status === "recorded" || r.status === "approved") ? { leaveId: r.id, label: `${type} · ${range} (${plural(Number(r.days), "day")})` } : undefined,
@@ -189,7 +184,6 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   );
 }
 
-/** Keka "Weekly Pattern": leave days this year by day of the week. */
 function WeeklyPattern({ w, labels, year }: { w: number[]; labels: string[]; year: string }) {
   const max = Math.max(...w, 0);
   return (
@@ -210,7 +204,6 @@ function WeeklyPattern({ w, labels, year }: { w: number[]; labels: string[]; yea
 }
 
 const TYPE_COLORS = ["#e98585", "#f2c94c", "#c2b89c", "#5bc0d0", "#9bbf3b", "#8f85d6", "#f2994a"];
-/** Keka "Consumed Leave Types": share of this year's leave days per type. */
 function TypesDonut({ items, year }: { items: { name: string; days: number }[]; year: string }) {
   const total = items.reduce((a, x) => a + x.days, 0);
   return (
@@ -232,7 +225,6 @@ function TypesDonut({ items, year }: { items: { name: string; days: number }[]; 
   );
 }
 
-/** Apps Script monthlyChart(): stacked bars per month, Earned/absent + other leave. */
 function MonthlyChart({ m, curKey, year }: { m: { label: string; key: string; earned: number; other: number }[]; curKey: string; year: string }) {
   const W = 640, H = 150, padL = 24, padB = 24, padT = 14;
   const max = Math.max(2, ...m.map((x) => x.earned + x.other));

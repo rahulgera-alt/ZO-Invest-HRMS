@@ -10,11 +10,11 @@ export type AttRow = {
   punches: [string, "IN" | "OUT", string][]; holiday: string; isToday: boolean; isOff: boolean; isFuture: boolean;
   grossMin: number | null; effMin: number | null; breakMin: number | null; lateMin: number | null; segments: [number, number][];
   incomplete: boolean; locked: boolean;
-  leave: { id: number; type: string; code: string; status: string; portion: number; half: string } | null;
-  pending: { id: number; label: string }[];
+  leave: { id: string; type: string; code: string; status: string; portion: number; half: string } | null;
+  pending: { id: string; label: string }[];
 };
 
-type Ctx = { employeeId: number; who: string; self: boolean; admin: boolean; canApply: boolean; shift: [number, number]; shiftLabel: string; rules: RequestRules };
+type Ctx = { employeeId: string; who: string; self: boolean; admin: boolean; canApply: boolean; shift: [number, number]; shiftLabel: string; rules: RequestRules };
 
 /* ---- 8 AM → 10 PM timeline, 330px, teal segments, shift markers (Apps Script timeline) ---- */
 function Timeline({ r, shift }: { r: AttRow; shift: [number, number] }) {

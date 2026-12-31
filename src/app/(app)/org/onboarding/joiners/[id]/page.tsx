@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState, getLifecycleState } from "@/lib/api-store";
 import { onboardingTasksFor, startOnboarding } from "@/lib/onboarding";
 import { activityFor } from "@/lib/notify";
 import { requirePeopleAdmin } from "@/lib/auth/current";
@@ -17,15 +16,15 @@ const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", d
 
 export default async function Joiner({ params }: { params: Promise<{ id: string }> }) {
   const v = await requirePeopleAdmin();
-  const id = Number((await params).id);
-  const db = await getDb();
-  const [e] = Number.isInteger(id) ? await db.select().from(t.employees).where(eq(t.employees.id, id)) : [];
+  const id = (await params).id.trim();
+  const [core, lc] = await Promise.all([getCoreState(), getLifecycleState()]);
+  const e = id ? core.employees.find((x) => x.id === id) : undefined;
   if (!e) notFound();
   let tasks = await onboardingTasksFor([e.id]);
   if (!tasks.length && e.status === "onboarding") { await startOnboarding(e.id, { id: v.id, name: v.name }); tasks = await onboardingTasksFor([e.id]); }
   const log = await activityFor([`onboarding:${e.id}`]);
   const today = todayIST();
-  const [cand] = await db.select({ id: t.candidates.id }).from(t.candidates).where(eq(t.candidates.employeeId, e.id));
+  const cand = lc.candidates.find((c) => c.employeeId === e.id);
   return (
     <>
       <div className="ta-head">

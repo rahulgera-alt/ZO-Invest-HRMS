@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq, gt, ne } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { canSeeJob, daysSince, getHireSettings, isHireAdmin, listApplications, listJobs, msNow } from "@/lib/hire";
 import { ARCHIVED, EMP_TYPE, flowOf, HIRED, JOB_STATUS } from "@/lib/hire-rules";
@@ -11,25 +10,22 @@ import { Board, CandidateList } from "@/components/hire/hire-ui";
 import { AddSplit, CandidateScope, CareerLinks, JobMore, PublishOptions, VisibilityPill } from "@/components/hire/job-ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const [v, db, id] = [await requireViewer(), await getDb(), Number((await params).id)];
-  const [j] = Number.isInteger(id) ? await db.select().from(t.jobs).where(eq(t.jobs.id, id)) : [];
-  // The title of a confidential job must not leak to people who can't open it.
+  const [v, lc, id] = [await requireViewer(), await getLifecycleState(), (await params).id.trim()];
+  const j = id ? lc.jobs.find((x) => x.id === id) : undefined;
   return { title: j && canSeeJob(v, j) ? `Hire · ${j.title}` : "Hire · Job" };
 }
 
-/** Keka's job tabs, in its order. Activity opens from the ••• menu. */
 const TABS = [["checklist", "Checklist"], ["dashboard", "Dashboard"], ["candidates", "Candidates"], ["info", "Job Info"], ["setup", "Hiring Setup"], ["publish", "Publish Options"], ["analytics", "Analytics"]] as const;
 
 export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; view?: string; stage?: string; mine?: string }> }) {
   const v = await requireViewer();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const [row] = await listJobs(eq(t.jobs.id, Number(id)));
+  const [row] = await listJobs((x) => x.id === id);
   if (!row || !canSeeJob(v, row.j)) notFound();
   const j = row.j;
   const admin = isHireAdmin(v);
-  const [apps, s, db] = await Promise.all([listApplications(eq(t.applications.jobId, j.id)), getHireSettings(), getDb()]);
-  const team = j.team.length ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees) : [];
-  const names = new Map(team.map((p) => [p.id, p.name]));
+  const [apps, s, lc, core] = await Promise.all([listApplications((a) => a.jobId === j.id), getHireSettings(), getLifecycleState(), getCoreState()]);
+  const names = new Map([...empMap(core.employees).entries()].map(([k, e]) => [k, e.displayName]));
   const flow = flowOf(j.stages);
   const tab = sp.tab === "activity" ? "activity" : TABS.find(([k]) => k === sp.tab)?.[0] ?? "candidates";
   const board = sp.view === "board";
@@ -41,12 +37,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     const q = new URLSearchParams(Object.entries({ stage: sp.stage, view: sp.view, mine: sp.mine, ...p }).filter(([, x]) => x) as [string, string][]).toString();
     return `/hire/jobs/${j.id}${q ? `?${q}` : ""}`;
   };
-  // Talent pool people this viewer may see who aren't already on this job.
   const onJob = new Set(apps.map(({ a }) => a.email.toLowerCase()));
-  const poolApps = j.status === "open" ? await listApplications(and(eq(t.applications.talentPool, 1), ne(t.applications.jobId, j.id))) : [];
+  const poolApps = j.status === "open" ? await listApplications((a) => Boolean(a.talentPool) && a.jobId !== j.id) : [];
   const visible = admin ? null : new Set((await listJobs()).filter((x) => canSeeJob(v, x.j)).map((x) => x.j.id));
   const pool = [...new Map(poolApps.filter((x) => !onJob.has(x.a.email.toLowerCase()) && (!visible || visible.has(x.jobId))).map((x) => [x.a.email.toLowerCase(), { id: x.a.id, name: `${x.a.firstName} ${x.a.lastName}`.trim(), sub: x.a.currentTitle || x.a.email, job: x.job }])).values()];
-  const upcoming = tab === "dashboard" ? (await db.select({ id: t.interviews.id }).from(t.interviews).innerJoin(t.applications, eq(t.interviews.applicationId, t.applications.id)).where(and(eq(t.applications.jobId, j.id), eq(t.interviews.status, "scheduled"), gt(t.interviews.startsAt, new Date(msNow()))))).length : 0;
+  const appIds = new Set(apps.map((x) => x.a.id));
+  const upcoming = tab === "dashboard" ? lc.interviews.filter((iv) => appIds.has(iv.applicationId) && iv.status === "scheduled" && iv.startsAt.getTime() > msNow()).length : 0;
   const checklist = [
     ["Job description written", j.description.trim().length > 40],
     ["Hiring manager set", !!j.hiringManagerId], ["Recruiter set", !!j.recruiterId],

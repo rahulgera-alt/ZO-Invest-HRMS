@@ -5,7 +5,7 @@ import { toast } from "@/components/toast";
 import { Modal } from "./modal";
 
 /** Apps Script confirmCancel(): reason is required, saved with the leave. */
-export function CancelLeaveDialog({ leaveId, label, sub, open, onClose }: { leaveId: number; label: string; sub?: string; open: boolean; onClose: () => void }) {
+export function CancelLeaveDialog({ leaveId, label, sub, open, onClose }: { leaveId: string; label: string; sub?: string; open: boolean; onClose: () => void }) {
   const [state, action, pending] = useActionState<LeaveState, FormData>(async (prev, fd) => {
     const r = await cancelLeave(prev, fd);
     if (r?.ok) { toast(`${r.ok}. ${r.detail ?? ""}`); onClose(); }
@@ -31,7 +31,7 @@ export function CancelLeaveDialog({ leaveId, label, sub, open, onClose }: { leav
   );
 }
 
-export function CancelLeaveButton({ leaveId, label, sub, className = "btn-cx", text = "Cancel" }: { leaveId: number; label: string; sub?: string; className?: string; text?: string }) {
+export function CancelLeaveButton({ leaveId, label, sub, className = "btn-cx", text = "Cancel" }: { leaveId: string; label: string; sub?: string; className?: string; text?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>

@@ -14,7 +14,7 @@ import { Modal } from "@/components/time/modal";
 import { Check } from "@/components/time/policy-editor";
 import { Bin, Pencil } from "@/components/time/policy-ui";
 
-type Res = { ok?: string; error?: string; id?: number };
+type Res = { ok?: string; error?: string; id?: string };
 function useRun() {
   const [busy, start] = useTransition();
   const run = (fn: () => Promise<Res>, after?: (r: Res) => void) => start(async () => {
@@ -34,7 +34,7 @@ const Foot = ({ onClose, busy, label, go, danger, off }: { onClose: () => void; 
 /* ───────── Profile ⋮ menu ───────── */
 
 export type ResignInfo = { reasons: string[]; policyLwd: string; noticeDays: number; allowEarly: boolean };
-export type InitiateInfo = { people: { id: number; name: string }[]; resignationReasons: string[]; terminationReasons: string[]; presetId?: number };
+export type InitiateInfo = { people: { id: string; name: string }[]; resignationReasons: string[]; terminationReasons: string[]; presetId?: string };
 
 /** The ⋮ on a profile: Resign from job (your own), Initiate exit (HR / manager, someone else's). */
 /** preview: you are previewing this person; the form opens so you see their view, but nothing can be submitted. */
@@ -102,7 +102,7 @@ export function InitiateExitButton({ info, label = "Initiate exit" }: { info: In
 
 function InitiateForm({ info, onClose }: { info: InitiateInfo; onClose: () => void }) {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const [a, setA] = useState({ employeeId: info.presetId ?? 0, type: "resignation" as "resignation" | "termination", reason: "", comment: "", noticeDate: today, lastWorkingDay: "" });
+  const [a, setA] = useState({ employeeId: info.presetId ?? "", type: "resignation" as "resignation" | "termination", reason: "", comment: "", noticeDate: today, lastWorkingDay: "" });
   const [busy, run] = useRun();
   const router = useRouter();
   const reasons = a.type === "termination" ? info.terminationReasons : info.resignationReasons;
@@ -110,7 +110,7 @@ function InitiateForm({ info, onClose }: { info: InitiateInfo; onClose: () => vo
     <Modal open onClose={onClose} title="Initiate exit">
       <div className="modal-b regf">
         {info.presetId ? null : <div><label htmlFor="ie-e">Employee <span className="req">*</span></label>
-          <select className="inp" id="ie-e" value={a.employeeId || ""} onChange={(e) => setA({ ...a, employeeId: Number(e.target.value) })}><option value="">Select employee</option>{info.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
+          <select className="inp" id="ie-e" value={a.employeeId || ""} onChange={(e) => setA({ ...a, employeeId: e.target.value })}><option value="">Select employee</option>{info.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
         <div><label>Exit type</label>
           <div className="seg">{(["resignation", "termination"] as const).map((x) => <button key={x} type="button" className={a.type === x ? "on" : ""} onClick={() => setA({ ...a, type: x, reason: "" })}>{x === "resignation" ? "Resignation" : "Termination"}</button>)}</div></div>
         <div><label htmlFor="ie-r">Reason <span className="req">*</span></label>
@@ -128,8 +128,8 @@ function InitiateForm({ info, onClose }: { info: InitiateInfo; onClose: () => vo
 
 /* ───────── Review ───────── */
 
-export type ReviewExit = { id: number; name: string; type: string; reason: string; comment: string | null; noticeDate: string; policyLwd: string; preferredLwd: string | null; lastWorkingDay: string; surveyRequired: boolean };
-export type Tpl = { id: number; title: string; owner: "employee" | "manager" | "hr"; daysBefore: number };
+export type ReviewExit = { id: string; name: string; type: string; reason: string; comment: string | null; noticeDate: string; policyLwd: string; preferredLwd: string | null; lastWorkingDay: string; surveyRequired: boolean };
+export type Tpl = { id: string; title: string; owner: "employee" | "manager" | "hr"; daysBefore: number };
 
 /** Take exit action: accept (with last day, rehire, survey, tasks) or retain (with a note). */
 export function ExitReviewButton({ x, templates, final, admin, label = "Take exit action" }: { x: ReviewExit; templates: Tpl[]; final?: boolean; admin: boolean; label?: string }) {
@@ -138,7 +138,7 @@ export function ExitReviewButton({ x, templates, final, admin, label = "Take exi
   const [lwd, setLwd] = useState(x.preferredLwd ?? x.lastWorkingDay);
   const [rehire, setRehire] = useState<"yes" | "no" | "undecided">("undecided");
   const [survey, setSurvey] = useState(x.surveyRequired);
-  const [tpl, setTpl] = useState<number[]>(templates.map((t) => t.id));
+  const [tpl, setTpl] = useState<string[]>(templates.map((t) => t.id));
   const [note, setNote] = useState("");
   const [busy, run] = useRun();
   const router = useRouter();
@@ -179,7 +179,7 @@ export function ExitReviewButton({ x, templates, final, admin, label = "Take exi
 
 /* ───────── Tasks ───────── */
 
-export function TaskStatus({ id, status, compact }: { id: number; status: "not_started" | "in_progress" | "done"; compact?: boolean }) {
+export function TaskStatus({ id, status, compact }: { id: string; status: "not_started" | "in_progress" | "done"; compact?: boolean }) {
   const [busy, run] = useRun();
   const router = useRouter();
   const set = (s: typeof status) => run(() => updateExitTask({ taskId: id, status: s }), () => router.refresh());
@@ -192,7 +192,7 @@ export function TaskStatus({ id, status, compact }: { id: number; status: "not_s
   );
 }
 
-export function AddTaskButton({ exitId, lwd }: { exitId: number; lwd: string }) {
+export function AddTaskButton({ exitId, lwd }: { exitId: string; lwd: string }) {
   const [open, setOpen] = useState(false);
   const [a, setA] = useState({ title: "", owner: "hr" as "employee" | "manager" | "hr", dueDate: lwd });
   const [busy, run] = useRun();
@@ -217,7 +217,7 @@ export function AddTaskButton({ exitId, lwd }: { exitId: number; lwd: string }) 
 
 /* ───────── Employee ───────── */
 
-export function WithdrawButton({ exitId }: { exitId: number }) {
+export function WithdrawButton({ exitId }: { exitId: string }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [busy, run] = useRun();
@@ -234,7 +234,7 @@ export function WithdrawButton({ exitId }: { exitId: number }) {
   );
 }
 
-export function SurveyForm({ exitId }: { exitId: number }) {
+export function SurveyForm({ exitId }: { exitId: string }) {
   const [ans, setAns] = useState<Record<string, string>>({});
   const [busy, run] = useRun();
   const router = useRouter();
@@ -254,13 +254,13 @@ export function SurveyForm({ exitId }: { exitId: number }) {
 
 /* ───────── HR on an exit ───────── */
 
-export function ExitAdminActions({ x, open, people, reportees }: { x: { id: number; lastWorkingDay: string; rehire: "yes" | "no" | "undecided"; status: string; fnfStatus: string; fnfSettledOn: string | null; fnfNote: string | null }; open: boolean; people: { id: number; name: string }[]; reportees: number }) {
+export function ExitAdminActions({ x, open, people, reportees }: { x: { id: string; lastWorkingDay: string; rehire: "yes" | "no" | "undecided"; status: string; fnfStatus: string; fnfSettledOn: string | null; fnfNote: string | null }; open: boolean; people: { id: string; name: string }[]; reportees: number }) {
   const [dlg, setDlg] = useState<"edit" | "cancel" | "fnf" | "move" | null>(null);
   const [lwd, setLwd] = useState(x.lastWorkingDay);
   const [rehire, setRehire] = useState(x.rehire);
   const [note, setNote] = useState("");
   const [fnfOn, setFnfOn] = useState(x.fnfSettledOn ?? new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
-  const [mgr, setMgr] = useState(0);
+  const [mgr, setMgr] = useState("");
   const [busy, run] = useRun();
   const router = useRouter();
   const close = () => { setDlg(null); setNote(""); };
@@ -299,7 +299,7 @@ export function ExitAdminActions({ x, open, people, reportees }: { x: { id: numb
       </Modal>
       <Modal open={dlg === "move"} onClose={close} title="Reassign reportees">
         <div className="modal-b regf"><div>Move everyone who reports to this person, with their pending approvals, to a new manager.</div>
-          <div><label htmlFor="mv-m">New reporting manager</label><select className="inp" id="mv-m" value={mgr || ""} onChange={(e) => setMgr(Number(e.target.value))}><option value="">Select</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div></div>
+          <div><label htmlFor="mv-m">New reporting manager</label><select className="inp" id="mv-m" value={mgr || ""} onChange={(e) => setMgr(e.target.value)}><option value="">Select</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div></div>
         <Foot onClose={close} busy={busy} label="Reassign" off={!mgr} go={() => run(() => reassignReportees(x.id, mgr), after)} />
       </Modal>
     </div>
@@ -314,7 +314,7 @@ export function RemindBar({ count }: { count: number }) {
     <div className="ex-bar">
       <label><input type="checkbox" disabled={!count} onChange={(e) => all(e.target.checked)} /> Select all</label>
       <button type="button" className="btn out sm" disabled={busy || !count} onClick={() => {
-        const ids = [...document.querySelectorAll<HTMLInputElement>("input[name=exitSel]:checked")].map((c) => Number(c.value));
+        const ids = [...document.querySelectorAll<HTMLInputElement>("input[name=exitSel]:checked")].map((c) => c.value);
         run(() => sendExitReminders(ids));
       }}>Send reminder</button>
     </div>

@@ -12,7 +12,7 @@ export const Pencil = () => <svg width="15" height="15" viewBox="0 0 24 24" fill
 export const Bin = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
 
 /** Searchable policy list on the left. */
-export function PolicyList({ items, current, base = "/time/tracking", heading }: { base?: string; heading?: string; items: { id: number; name: string; count: number; isDefault: boolean }[]; current: number }) {
+export function PolicyList({ items, current, base = "/time/tracking", heading }: { base?: string; heading?: string; items: { id: string; name: string; count: number; isDefault: boolean }[]; current: string }) {
   const [q, setQ] = useState("");
   const shown = items.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
@@ -30,12 +30,12 @@ export function PolicyList({ items, current, base = "/time/tracking", heading }:
 }
 
 /** Edit / delete / make default on the selected policy. */
-export function PolicyTools({ policy, isDefault, count }: { policy: PolicyDraft & { id: number }; isDefault: boolean; count: number }) {
+export function PolicyTools({ policy, isDefault, count }: { policy: PolicyDraft & { id: string }; isDefault: boolean; count: number }) {
   const router = useRouter();
   const [dlg, setDlg] = useState<"edit" | "del" | "def" | null>(null);
   const [busy, start] = useTransition();
   const close = () => setDlg(null);
-  const run = (fn: (id: number) => Promise<{ ok?: string; error?: string }>, after?: () => void) => start(async () => {
+  const run = (fn: (id: string) => Promise<{ ok?: string; error?: string }>, after?: () => void) => start(async () => {
     try {
       const r = await fn(policy.id);
       toast(r.error ?? r.ok ?? "Done", r.error ? "err" : "ok");
@@ -61,16 +61,16 @@ export function PolicyTools({ policy, isDefault, count }: { policy: PolicyDraft 
   );
 }
 
-export type AllocRow = { id: number; name: string; title: string; code: string; dept: string; loc: string; manager: string; policyId: number; policy: string };
+export type AllocRow = { id: string; name: string; title: string; code: string; dept: string; loc: string; manager: string; policyId: string; policy: string };
 
 /** Allocation table: tick rows and update together, or use the pencil for one person. */
-export function AllocationTable({ rows, policies }: { rows: AllocRow[]; policies: { id: number; name: string }[] }) {
-  const [sel, setSel] = useState<number[]>([]);
-  const [edit, setEdit] = useState<number[] | null>(null);
-  const [pid, setPid] = useState(0);
+export function AllocationTable({ rows, policies }: { rows: AllocRow[]; policies: { id: string; name: string }[] }) {
+  const [sel, setSel] = useState<string[]>([]);
+  const [edit, setEdit] = useState<string[] | null>(null);
+  const [pid, setPid] = useState("");
   const [busy, start] = useTransition();
   const ids = sel.filter((id) => rows.some((r) => r.id === id)); // filters may have hidden some ticks
-  const open = (list: number[]) => { setEdit(list); setPid(list.length === 1 ? rows.find((r) => r.id === list[0])?.policyId ?? 0 : 0); };
+  const open = (list: string[]) => { setEdit(list); setPid(list.length === 1 ? rows.find((r) => r.id === list[0])?.policyId ?? "" : ""); };
   const one = edit?.length === 1 ? rows.find((r) => r.id === edit[0]) : null;
   const save = () => start(async () => {
     try {
@@ -104,7 +104,7 @@ export function AllocationTable({ rows, policies }: { rows: AllocRow[]; policies
         <div className="modal-b regf">
           <div className="cur">{one ? <><b style={{ color: "var(--text)" }}>{one.name}</b> · now on {one.policy}</> : `${plural(edit?.length ?? 0, "employee")} selected`}</div>
           <div><label htmlFor="al-p">New policy</label>
-            <select id="al-p" className="inp" value={pid} onChange={(e) => setPid(Number(e.target.value))}><option value={0} disabled>Choose a policy</option>{policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+            <select id="al-p" className="inp" value={pid} onChange={(e) => setPid(e.target.value)}><option value="" disabled>Choose a policy</option>{policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         </div>
         <div className="drawer-f"><button type="button" className="btn out" onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn pri" disabled={busy || !pid || one?.policyId === pid} onClick={save}>{busy ? "Saving…" : "Update"}</button></div>
       </Modal>

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getCoreState, getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { isHireAdmin, listApplications, listJobs, msNow } from "@/lib/hire";
 import { HIRED, inr } from "@/lib/hire-rules";
@@ -24,19 +23,19 @@ function Tile({ label, tip, value, period, href: h, bad }: { label: string; tip:
   return h ? <Link href={h} className="card hk">{body}</Link> : <div className="card hk">{body}</div>;
 }
 
-/** Keka's Hire › Home › Dashboard: hiring health, five metric tiles, departments, offers, recruiters, time to hire, sources. */
 export default async function HireHome({ searchParams }: { searchParams: Promise<{ offers?: string; depts?: string; tth?: string }> }) {
   const v = await requireViewer();
   if (!isHireAdmin(v)) redirect("/hire/refer");
   const sp = await searchParams;
   const today = todayIST();
-  const db = await getDb();
-  const [jobs, apps, cands, ivs, people] = await Promise.all([
-    listJobs(), listApplications(),
-    db.select({ c: t.candidates, job: t.jobs.title, code: t.jobs.code }).from(t.candidates).innerJoin(t.jobs, eq(t.candidates.jobId, t.jobs.id)),
-    db.select({ a: t.interviews.applicationId }).from(t.interviews),
-    db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees),
-  ]);
+  const [jobs, apps, lc, core] = await Promise.all([listJobs(), listApplications(), getLifecycleState(), getCoreState()]);
+  const jm = new Map(lc.jobs.map((j) => [j.id, j]));
+  const cands = lc.candidates
+    .filter((c) => c.jobId != null && jm.has(c.jobId))
+    .map((c) => { const j = jm.get(c.jobId!)!; return { c, job: j.title, code: j.code }; });
+  const ivs = lc.interviews;
+  const people = core.employees.map((e) => ({ id: e.id, name: e.displayName }));
+
   const now = msNow();
   const since = (days: number) => now - days * DAY;
   const open = jobs.filter((j) => j.j.status === "open" || j.j.status === "on_hold");
@@ -45,7 +44,6 @@ export default async function HireHome({ searchParams }: { searchParams: Promise
   const hires12 = hiredIn(365);
   const overdue = open.filter((j) => j.j.targetDate && j.j.targetDate < today).reduce((s, j) => s + Math.max(0, j.j.openings - j.hired), 0);
 
-  // Tiles use Keka's windows: offers and pending review over 3 months, source-to-hire and time to hire over 6.
   const decided3 = cands.filter((x) => ["offer_accepted", "hired", "offer_declined"].includes(x.c.stage) && x.c.offerReleasedAt && x.c.offerReleasedAt.getTime() > since(91));
   const accepted3 = decided3.filter((x) => x.c.stage !== "offer_declined").length;
   const apps6 = apps.filter((x) => x.a.createdAt.getTime() > since(182));
@@ -55,7 +53,7 @@ export default async function HireHome({ searchParams }: { searchParams: Promise
   const review3 = apps.filter((x) => x.a.stage === firstStage.get(x.a.jobId) && x.a.createdAt.getTime() > since(91) && x.a.source !== "Added by recruiter");
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : null);
 
-  const depts = new Map<string, { id: number | null; jobs: number; positions: number; hired: number }>();
+  const depts = new Map<string, { id: string | null; jobs: number; positions: number; hired: number }>();
   for (const j of jobs) {
     if (j.j.status === "closed") continue;
     const k = j.dept ?? "Not Specified";
@@ -66,11 +64,11 @@ export default async function HireHome({ searchParams }: { searchParams: Promise
   const showAllDepts = sp.depts === "all";
 
   const recent = apps.filter((x) => x.a.createdAt.getTime() > since(365));
-  const interviewed = new Set(ivs.map((x) => x.a));
+  const interviewed = new Set(ivs.map((x) => x.applicationId));
   const sources = new Map<string, { n: number; iv: number; hired: number }>();
   for (const x of recent) { const s = sources.get(x.a.source) ?? { n: 0, iv: 0, hired: 0 }; s.n++; if (interviewed.has(x.a.id)) s.iv++; if (x.a.stage === HIRED) s.hired++; sources.set(x.a.source, s); }
   const name = new Map(people.map((p) => [p.id, p.name]));
-  const recs = new Map<number, { added: number; iv: number; pre: number; hired: number }>();
+  const recs = new Map<string, { added: number; iv: number; pre: number; hired: number }>();
   for (const x of recent) {
     if (!x.a.ownerId) continue;
     const r = recs.get(x.a.ownerId) ?? { added: 0, iv: 0, pre: 0, hired: 0 };

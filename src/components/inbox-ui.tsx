@@ -5,7 +5,7 @@ import { commentOnInbox, markNotificationsRead } from "@/app/actions/inbox";
 import { toast } from "@/components/toast";
 
 /** Comment box under the activity log; the requester is told. */
-export function CommentBox({ id }: { id: number }) {
+export function CommentBox({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [busy, start] = useTransition();
   const router = useRouter();

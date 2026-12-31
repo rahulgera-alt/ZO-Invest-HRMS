@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq, inArray } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { empMap, getCoreState, getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { canSeeApplication, canSeeJob, duplicatesOf, getHireSettings, hireLookups, isHireAdmin } from "@/lib/hire";
 import { ARCHIVED, flowOf, HIRED, inr, MODE, PREBOARDING, RECO } from "@/lib/hire-rules";
@@ -16,28 +15,26 @@ const ist = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", w
 
 export default async function HireCandidate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ iv?: string; archive?: string }> }) {
   const v = await requireViewer();
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const db = await getDb();
-  const [x] = await db.select({ a: t.applications, j: t.jobs, ref: t.employees.displayName }).from(t.applications).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id))
-    .leftJoin(t.employees, eq(t.applications.referredById, t.employees.id)).where(eq(t.applications.id, Number(id)));
-  if (!x || !(await canSeeApplication(v, x.a, x.j))) notFound();
-  const { a, j } = x;
+  const [{ id }, sp, lc, core] = await Promise.all([params, searchParams, getLifecycleState(), getCoreState()]);
+  const em = empMap(core.employees);
+  const a = lc.applications.find((x) => x.id === id);
+  const j = a ? lc.jobs.find((x) => x.id === a.jobId) : undefined;
+  if (!a || !j || !(await canSeeApplication(v, a, j))) notFound();
+  const refName = a.referredById ? em.get(a.referredById)?.displayName ?? null : null;
   const team = canSeeJob(v, j);
   const admin = isHireAdmin(v);
-  const [s, lk, ivs, cards, log, dups, cand] = await Promise.all([
-    getHireSettings(), hireLookups(),
-    db.select().from(t.interviews).where(eq(t.interviews.applicationId, a.id)).orderBy(asc(t.interviews.startsAt)),
-    db.select({ sc: t.scorecards, who: t.employees.displayName }).from(t.scorecards).innerJoin(t.employees, eq(t.scorecards.interviewerId, t.employees.id)).where(eq(t.scorecards.applicationId, a.id)),
-    activityFor([`application:${a.id}`]),
-    team ? duplicatesOf(a) : Promise.resolve([]),
-    a.candidateId ? db.select().from(t.candidates).where(eq(t.candidates.id, a.candidateId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+  const [s, lk, log, dups] = await Promise.all([
+    getHireSettings(), hireLookups(), activityFor([`application:${a.id}`]), team ? duplicatesOf(a) : Promise.resolve([]),
   ]);
-  const ivPeople = ivs.length ? await db.select({ id: t.employees.id, name: t.employees.displayName }).from(t.employees).where(inArray(t.employees.id, [...new Set(ivs.flatMap((i) => i.interviewerIds))])) : [];
-  const pname = new Map(ivPeople.map((p) => [p.id, p.name]));
+  const ivs = lc.interviews.filter((iv) => iv.applicationId === a.id).sort((p, q) => p.startsAt.getTime() - q.startsAt.getTime());
+  const cards = lc.scorecards
+    .filter((sc) => sc.applicationId === a.id)
+    .map((sc) => ({ sc, who: em.get(sc.interviewerId)?.displayName ?? "Interviewer" }));
+  const cand = a.candidateId ? lc.candidates.find((c) => c.id === a.candidateId) ?? null : null;
+  const pname = new Map([...em.entries()].map(([k, e]) => [k, e.displayName]));
   const name = `${a.firstName} ${a.lastName}`.trim();
   const flow = flowOf(j.stages);
   const crit = j.scorecard.length ? j.scorecard : s.scorecard;
-  // Interviewers outside the hiring team see only their own scorecard.
   const visibleCards = team ? cards : cards.filter((c) => c.sc.interviewerId === v.id);
   const avg = (r: Record<string, number>) => { const n = Object.values(r); return n.length ? (n.reduce((p, q) => p + q, 0) / n.length).toFixed(1) : "—"; };
   return (
@@ -45,7 +42,7 @@ export default async function HireCandidate({ params, searchParams }: { params: 
       <div className="hr-jh card">
         <div className="person"><Avatar name={name} size="lg" /><span>
           <h2>{name} <span className={`pill ${a.stage === ARCHIVED ? "bad" : a.stage === HIRED ? "ok" : a.stage === PREBOARDING ? "pri" : ""}`}>{a.stage}</span>{a.talentPool ? <span className="pill pri">Talent Pool</span> : null}</h2>
-          <p className="muted">{team ? <Link href={`/hire/jobs/${j.id}`}>{j.title}</Link> : j.title} · {j.code} · {a.source}{x.ref ? ` (referred by ${x.ref})` : ""} · added {fD(a.createdAt.toISOString().slice(0, 10))}</p>
+          <p className="muted">{team ? <Link href={`/hire/jobs/${j.id}`}>{j.title}</Link> : j.title} · {j.code} · {a.source}{refName ? ` (referred by ${refName})` : ""} · added {fD(a.createdAt.toISOString().slice(0, 10))}</p>
           {a.archiveReason && a.stage === ARCHIVED ? <p className="small neg">Archived: {a.archiveReason}</p> : null}</span></div>
         {team ? <StageActions id={a.id} stage={a.stage} flow={flow} reasons={s.archiveReasons} isAdmin={admin} pool={!!a.talentPool} archived={a.stage === ARCHIVED} /> : null}
       </div>

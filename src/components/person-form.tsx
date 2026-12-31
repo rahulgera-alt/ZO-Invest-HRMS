@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import type { FormState } from "@/app/actions/people";
 
-type Opt = { id: number; name: string };
+type Opt = { id: string; name: string };
 type Values = Partial<Record<string, string | number | null>>;
 type Ctx = { get: (k: string) => string; err: (k: string) => string | undefined };
 
@@ -49,7 +49,7 @@ export function PersonForm({
     err: (k) => state?.fieldErrors?.[k]?.[0],
   };
   const full = mode !== "self";
-  const opts = (list?: Opt[], skip?: number) => (list ?? []).filter((o) => o.id !== skip).map((o) => [String(o.id), o.name] as [string, string]);
+  const opts = (list?: Opt[], skip?: string) => (list ?? []).filter((o) => o.id !== skip).map((o) => [String(o.id), o.name] as [string, string]);
 
   return (
     <form action={formAction} className="card card-b" style={{ display: "grid", gap: 18 }}>
@@ -73,7 +73,7 @@ export function PersonForm({
             <Select ctx={ctx} name="employmentType" label="Employment type" options={[["full_time", "Full time"], ["intern", "Intern"], ["contract", "Contract"], ["consultant", "Consultant"]]} />
             <Select ctx={ctx} name="departmentId" label="Department" empty="—" options={opts(lookups?.departments)} />
             <Select ctx={ctx} name="locationId" label="Location" empty="—" options={opts(lookups?.locations)} />
-            <Select ctx={ctx} name="managerId" label="Reports to" empty="No manager" options={opts(lookups?.managers, Number(values.id))} />
+            <Select ctx={ctx} name="managerId" label="Reports to" empty="No manager" options={opts(lookups?.managers, String(values.id ?? ""))} />
             <Input ctx={ctx} name="dateOfJoining" label="Date of joining" type="date" />
             <Select ctx={ctx} name="status" label="Status" options={[["onboarding", "Onboarding"], ["probation", "Probation"], ["active", "Active"], ["notice", "Notice period"], ["exited", "Exited"]]} />
             <Input ctx={ctx} name="exitDate" label="Exit date" type="date" />

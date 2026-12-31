@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
-import { getDb, t } from "@/db";
+import { getLifecycleState } from "@/lib/api-store";
 import { requireViewer } from "@/lib/auth/current";
 import { listJobs } from "@/lib/hire";
 import { EMP_TYPE } from "@/lib/hire-rules";
@@ -9,15 +8,15 @@ import { ReferForm } from "@/components/hire/hire-ui";
 
 export const metadata = { title: "Hire · Internal jobs" };
 
-/** Keka "Internal job postings": every employee sees open internal jobs and can refer someone. */
 export default async function Refer({ searchParams }: { searchParams: Promise<{ job?: string }> }) {
   const v = await requireViewer();
   const sp = await searchParams;
-  const db = await getDb();
-  const [jobs, mine] = await Promise.all([
-    listJobs(and(eq(t.jobs.status, "open"), eq(t.jobs.internal, 1))),
-    db.select({ a: t.applications, job: t.jobs.title }).from(t.applications).innerJoin(t.jobs, eq(t.applications.jobId, t.jobs.id)).where(eq(t.applications.referredById, v.id)).orderBy(desc(t.applications.createdAt)),
-  ]);
+  const [jobs, lc] = await Promise.all([listJobs((j) => j.status === "open" && Boolean(j.internal)), getLifecycleState()]);
+  const jm = new Map(lc.jobs.map((j) => [j.id, j]));
+  const mine = lc.applications
+    .filter((a) => a.referredById === v.id)
+    .sort((p, q) => q.createdAt.getTime() - p.createdAt.getTime())
+    .map((a) => ({ a, job: jm.get(a.jobId)?.title ?? "" }));
   const open = jobs.filter((j) => j.j.visibility !== "confidential");
   const pick = open.find((j) => String(j.j.id) === sp.job) ?? null;
   const status = (s: string) => (s === "Hired" ? "Hired 🎉" : s === "Archived" ? "Not taken forward" : "In process");
